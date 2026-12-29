@@ -2,7 +2,10 @@
 //!
 //! Chaque connexion TCP du jeu correspond à un flux QUIC bidirectionnel.
 
-use std::net::SocketAddr;
+pub mod i18n;
+pub mod session;
+
+use std::{net::SocketAddr, sync::Arc};
 
 use anyhow::{Context, Result, ensure};
 use iroh::{
@@ -10,6 +13,8 @@ use iroh::{
     endpoint::{Connection, RecvStream, SendStream},
 };
 use tokio::net::{TcpListener, TcpStream};
+
+use crate::i18n::{Failure, Problem};
 
 /// Identifiant du protocole : les deux côtés doivent utiliser la même valeur.
 pub const ALPN: &[u8] = b"d2-connect/1";
@@ -21,61 +26,95 @@ pub const GAME_PORT: u16 = 4000;
 /// premier envoi : sans lui, un serveur qui parle en premier resterait bloqué.
 const HELLO: u8 = 1;
 
+/// Ce qui arrive pendant une session, à afficher par l'interface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// L'hôte est prêt : code à transmettre à l'invité.
+    Ready(String),
+    /// L'invité est relié à l'hôte.
+    Connected,
+    GuestJoined,
+    GuestLeft,
+    /// La connexion avec l'hôte est fermée.
+    HostGone(String),
+    /// Problème qui n'arrête pas la session.
+    Warning(Failure),
+}
+
+/// Destinataire des événements.
+pub type Notify = Arc<dyn Fn(Event) + Send + Sync>;
+
 /// Côté hôte : relaie chaque flux reçu vers `target` (le jeu local).
-pub async fn serve_host(endpoint: Endpoint, target: SocketAddr) {
+pub async fn serve_host(endpoint: Endpoint, target: SocketAddr, notify: Notify) {
     while let Some(incoming) = endpoint.accept().await {
+        let notify = notify.clone();
         tokio::spawn(async move {
             match incoming.await {
-                Ok(connection) => serve_guest(connection, target).await,
-                Err(error) => eprintln!("Connexion entrante refusée : {error}"),
+                Ok(connection) => serve_guest(connection, target, notify).await,
+                Err(error) => notify(Event::Warning(Failure {
+                    problem: Some(Problem::IncomingRefused),
+                    detail: error.to_string(),
+                })),
             }
         });
     }
 }
 
-async fn serve_guest(connection: Connection, target: SocketAddr) {
-    let guest = connection.remote_id();
-    println!("Ami connecté : {guest}");
+async fn serve_guest(connection: Connection, target: SocketAddr, notify: Notify) {
+    notify(Event::GuestJoined);
 
     while let Ok((send, recv)) = connection.accept_bi().await {
+        let notify = notify.clone();
         tokio::spawn(async move {
             if let Err(error) = forward_to_game(send, recv, target).await {
-                eprintln!("Flux interrompu : {error:#}");
+                notify(interrupted(&error));
             }
         });
     }
 
-    println!("Ami déconnecté : {guest}");
+    notify(Event::GuestLeft);
 }
 
 async fn forward_to_game(send: SendStream, mut recv: RecvStream, target: SocketAddr) -> Result<()> {
     let mut hello = [0u8; 1];
     recv.read_exact(&mut hello).await?;
-    ensure!(hello[0] == HELLO, "en-tête de flux inconnu");
+    ensure!(hello[0] == HELLO, "unknown stream header");
 
-    let game = TcpStream::connect(target).await.with_context(|| {
-        format!("le jeu n'écoute pas sur {target} : la partie est-elle créée ?")
-    })?;
+    let game = TcpStream::connect(target)
+        .await
+        .context(Problem::GameNotListening)?;
 
     pipe(game, send, recv).await
 }
 
+/// Avertissement pour un flux coupé, avec sa cause si elle est connue.
+fn interrupted(error: &anyhow::Error) -> Event {
+    let mut failure = Failure::from(error);
+    failure.problem.get_or_insert(Problem::StreamInterrupted);
+    Event::Warning(failure)
+}
+
 /// Côté invité : relaie chaque connexion TCP locale vers l'hôte.
 /// Se termine quand la connexion avec l'hôte est fermée.
-pub async fn serve_join(connection: Connection, listener: TcpListener) -> Result<()> {
+pub async fn serve_join(
+    connection: Connection,
+    listener: TcpListener,
+    notify: Notify,
+) -> Result<()> {
     loop {
         tokio::select! {
             accepted = listener.accept() => {
                 let (game, _) = accepted?;
                 let connection = connection.clone();
+                let notify = notify.clone();
                 tokio::spawn(async move {
                     if let Err(error) = forward_to_host(connection, game).await {
-                        eprintln!("Flux interrompu : {error:#}");
+                        notify(interrupted(&error));
                     }
                 });
             }
             reason = connection.closed() => {
-                println!("Connexion avec l'hôte fermée : {reason}");
+                notify(Event::HostGone(reason.to_string()));
                 return Ok(());
             }
         }

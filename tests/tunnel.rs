@@ -1,9 +1,9 @@
 //! Les deux côtés du tunnel sur la même machine, sans serveur relais.
 //! Un faux serveur de jeu remplace Diablo II.
 
-use std::{net::Ipv4Addr, time::Duration};
+use std::{net::Ipv4Addr, sync::Arc, time::Duration};
 
-use d2_connect::{ALPN, serve_host, serve_join};
+use d2_connect::{ALPN, Notify, serve_host, serve_join};
 use iroh::{Endpoint, RelayMode, endpoint::presets};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -35,12 +35,13 @@ async fn scenario() -> anyhow::Result<()> {
         .relay_mode(RelayMode::Disabled)
         .bind()
         .await?;
-    tokio::spawn(serve_host(host.clone(), fake_game_addr));
+    let ignore: Notify = Arc::new(|_| {});
+    tokio::spawn(serve_host(host.clone(), fake_game_addr, ignore.clone()));
 
     let connection = guest.connect(host.addr(), ALPN).await?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let tunnel_addr = listener.local_addr()?;
-    tokio::spawn(serve_join(connection, listener));
+    tokio::spawn(serve_join(connection, listener, ignore));
 
     let mut client = TcpStream::connect(tunnel_addr).await?;
     let mut greeting = [0u8; 7];

@@ -1,168 +1,305 @@
+//! Fenêtre de d2-connect.
+
+// Sans console derrière la fenêtre dans la version finale.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod theme;
+
 use std::{
-    io::Write,
-    net::{Ipv4Addr, SocketAddr},
-    path::{Path, PathBuf},
-    process::Command,
+    sync::{Arc, mpsc},
     time::Duration,
 };
 
-use anyhow::{Context, Result, bail};
-use d2_connect::{ALPN, GAME_PORT, serve_host, serve_join};
-use iroh::{Endpoint, EndpointId, endpoint::presets};
-use tokio::{net::TcpListener, time::timeout};
+use d2_connect::{
+    Event, Notify,
+    i18n::{Failure, Lang},
+    session::{self, parse_code},
+};
+use eframe::egui;
+use tokio::{runtime::Runtime, sync::oneshot, task::JoinHandle};
 
-const DEFAULT_GAME: &str = r"C:\Program Files (x86)\Diablo II\Diablo II.exe";
-const NETWORK_TIMEOUT: Duration = Duration::from_secs(30);
-const USAGE: &str = "\
-Utilisation :
-  d2-connect                  menu interactif
-  d2-connect host             héberger et obtenir un code
-  d2-connect join <code>      rejoindre un ami
-Options :
-  --game <chemin>             exécutable du jeu à lancer
-  --no-game                   ne pas lancer le jeu";
-
-enum Mode {
-    Host,
-    Join(EndpointId),
-}
-
-#[tokio::main]
-async fn main() {
-    let interactive = std::env::args().len() == 1;
-    if let Err(error) = run().await {
-        eprintln!("Erreur : {error:#}");
-        // Après un double-clic, la fenêtre se fermerait avant la lecture.
-        if interactive {
-            let _ = prompt("Appuie sur Entrée pour fermer.");
-        }
-        std::process::exit(1);
-    }
-}
-
-async fn run() -> Result<()> {
-    let mut args = std::env::args().skip(1);
-    let mut mode = None;
-    let mut game = Some(PathBuf::from(DEFAULT_GAME));
-
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "host" => mode = Some(Mode::Host),
-            "join" => {
-                let code = args.next().context("code manquant après « join »")?;
-                mode = Some(Mode::Join(parse_code(&code)?));
-            }
-            "--game" => {
-                game = Some(
-                    args.next()
-                        .context("chemin manquant après « --game »")?
-                        .into(),
-                )
-            }
-            "--no-game" => game = None,
-            "-h" | "--help" => {
-                println!("{USAGE}");
-                return Ok(());
-            }
-            other => bail!("argument inconnu : {other}\n{USAGE}"),
-        }
-    }
-
-    let mode = match mode {
-        Some(mode) => mode,
-        None => ask_mode()?,
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let runtime = Runtime::new()?;
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([420.0, 520.0])
+            .with_min_inner_size([380.0, 480.0]),
+        ..Default::default()
     };
-
-    match mode {
-        Mode::Host => host(game.as_deref()).await,
-        Mode::Join(code) => join(code, game.as_deref()).await,
-    }
-}
-
-async fn host(game: Option<&Path>) -> Result<()> {
-    let endpoint = Endpoint::builder(presets::N0)
-        .alpns(vec![ALPN.to_vec()])
-        .bind()
-        .await?;
-    timeout(NETWORK_TIMEOUT, endpoint.online())
-        .await
-        .context("aucun serveur relais joignable : vérifie ta connexion Internet")?;
-
-    println!("\nDonne ce code à ton ami :\n\n  {}\n", endpoint.id());
-    println!("Il change à chaque lancement. Ne le publie pas : il permet de rejoindre ta partie.");
-    println!("Dans le jeu : Other Multiplayer > TCP/IP Game > Host Game.");
-    println!("Laisse cette fenêtre ouverte (Ctrl+C pour arrêter).\n");
-    launch(game);
-
-    let target = SocketAddr::from((Ipv4Addr::LOCALHOST, GAME_PORT));
-    tokio::select! {
-        () = serve_host(endpoint.clone(), target) => {}
-        result = tokio::signal::ctrl_c() => result?,
-    }
-    endpoint.close().await;
+    eframe::run_native(
+        "d2-connect",
+        options,
+        Box::new(|cc| {
+            theme::apply(&cc.egui_ctx);
+            Ok(Box::new(App::new(runtime)))
+        }),
+    )?;
     Ok(())
 }
 
-async fn join(code: EndpointId, game: Option<&Path>) -> Result<()> {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, GAME_PORT))
-        .await
-        .with_context(|| format!("le port {GAME_PORT} est déjà utilisé sur ce PC"))?;
-    let endpoint = Endpoint::bind(presets::N0).await?;
-
-    println!("Connexion à l'hôte...");
-    let connection = timeout(NETWORK_TIMEOUT, endpoint.connect(code, ALPN))
-        .await
-        .context("l'hôte ne répond pas : son lanceur est-il ouvert ?")?
-        .context("connexion à l'hôte impossible : le code est-il à jour ?")?;
-
-    println!("Connecté.");
-    println!("Dans le jeu : Other Multiplayer > TCP/IP Game > Join Game, adresse 127.0.0.1");
-    println!("Laisse cette fenêtre ouverte (Ctrl+C pour arrêter).\n");
-    launch(game);
-
-    tokio::select! {
-        result = serve_join(connection, listener) => result?,
-        result = tokio::signal::ctrl_c() => result?,
-    }
-    endpoint.close().await;
-    Ok(())
+enum Message {
+    Event(Event),
+    /// La session est terminée, avec son éventuelle erreur.
+    Ended(Option<Failure>),
 }
 
-/// Lance le jeu. Un échec n'arrête pas le tunnel : le jeu peut être lancé à la main.
-fn launch(game: Option<&Path>) {
-    let Some(path) = game else { return };
-    let mut command = Command::new(path);
-    command.arg("-3dfx");
-    if let Some(folder) = path.parent() {
-        command.current_dir(folder);
-    }
-    if let Err(error) = command.spawn() {
-        eprintln!(
-            "Jeu non lancé ({}) : {error}. Lance-le à la main.",
-            path.display()
-        );
+/// Message affiché sous les cartes, traduit au moment du dessin.
+enum Notice {
+    Failure(Failure),
+    HostGone(String),
+}
+
+impl Notice {
+    fn text(&self, lang: Lang) -> String {
+        match self {
+            Self::Failure(failure) => failure.text(lang),
+            Self::HostGone(reason) => format!("{}: {reason}", lang.texts().host_gone),
+        }
     }
 }
 
-fn parse_code(code: &str) -> Result<EndpointId> {
-    code.trim()
-        .parse()
-        .ok()
-        .context("code invalide : recopie-le en entier")
+#[derive(Clone, Copy, PartialEq)]
+enum Role {
+    Host,
+    Guest,
 }
 
-fn ask_mode() -> Result<Mode> {
-    match prompt("1) Héberger\n2) Rejoindre\nTon choix : ")?.as_str() {
-        "1" => Ok(Mode::Host),
-        "2" => Ok(Mode::Join(parse_code(&prompt("Colle le code : ")?)?)),
-        _ => bail!("choix invalide"),
+struct Session {
+    role: Role,
+    /// Vide après une demande d'arrêt.
+    stop: Option<oneshot::Sender<()>>,
+    task: JoinHandle<()>,
+    code: Option<String>,
+    connected: bool,
+    guests: usize,
+}
+
+struct App {
+    runtime: Runtime,
+    messages: mpsc::Receiver<Message>,
+    sender: mpsc::Sender<Message>,
+    session: Option<Session>,
+    code_input: String,
+    notice: Option<Notice>,
+    lang: Lang,
+    /// Le code affiché vient d'être copié.
+    copied: bool,
+}
+
+impl App {
+    fn new(runtime: Runtime) -> Self {
+        let (sender, messages) = mpsc::channel();
+        Self {
+            runtime,
+            messages,
+            sender,
+            session: None,
+            code_input: String::new(),
+            notice: None,
+            lang: Lang::load(),
+            copied: false,
+        }
+    }
+
+    /// Démarre une session ; `code` est celui de l'hôte à rejoindre.
+    fn start(&mut self, ctx: &egui::Context, role: Role) {
+        let code = match role {
+            Role::Host => None,
+            Role::Guest => match parse_code(&self.code_input) {
+                Ok(code) => Some(code),
+                Err(error) => {
+                    self.notice = Some(Notice::Failure(Failure::from(&error)));
+                    return;
+                }
+            },
+        };
+        let (sender, context) = (self.sender.clone(), ctx.clone());
+        let send = move |message| {
+            // La fenêtre a pu se fermer entre-temps.
+            sender.send(message).ok();
+            context.request_repaint();
+        };
+        let notify: Notify = {
+            let send = send.clone();
+            Arc::new(move |event| send(Message::Event(event)))
+        };
+
+        let (stop, stopped) = oneshot::channel();
+        let task = self.runtime.spawn(async move {
+            let result = match code {
+                None => session::host(notify, stopped).await,
+                Some(code) => session::join(code, notify, stopped).await,
+            };
+            send(Message::Ended(
+                result.err().map(|error| Failure::from(&error)),
+            ));
+        });
+
+        self.notice = None;
+        self.copied = false;
+        self.session = Some(Session {
+            role,
+            stop: Some(stop),
+            task,
+            code: None,
+            connected: false,
+            guests: 0,
+        });
+    }
+
+    fn receive(&mut self) {
+        while let Ok(message) = self.messages.try_recv() {
+            match message {
+                Message::Ended(error) => {
+                    self.session = None;
+                    if let Some(failure) = error {
+                        self.notice = Some(Notice::Failure(failure));
+                    }
+                }
+                Message::Event(Event::HostGone(reason)) => {
+                    self.notice = Some(Notice::HostGone(reason));
+                }
+                Message::Event(Event::Warning(failure)) => {
+                    self.notice = Some(Notice::Failure(failure));
+                }
+                Message::Event(event) => {
+                    let Some(session) = &mut self.session else {
+                        continue;
+                    };
+                    match event {
+                        Event::Ready(code) => session.code = Some(code),
+                        Event::Connected => session.connected = true,
+                        Event::GuestJoined => session.guests += 1,
+                        Event::GuestLeft => session.guests = session.guests.saturating_sub(1),
+                        Event::HostGone(_) | Event::Warning(_) => {}
+                    }
+                }
+            }
+        }
+    }
+
+    fn home(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let t = self.lang.texts();
+
+        theme::card(ui, |ui| {
+            theme::title(ui, "🖥", t.host_title);
+            theme::hint(ui, t.host_hint);
+            ui.add_space(10.0);
+            if theme::button(ui, true, theme::primary(t.host_button)).clicked() {
+                self.start(&ctx, Role::Host);
+            }
+        });
+        ui.add_space(12.0);
+
+        theme::card(ui, |ui| {
+            theme::title(ui, "➡", t.join_title);
+            theme::hint(ui, t.join_hint);
+            ui.add_space(10.0);
+            let field = ui.add(theme::field(&mut self.code_input, t.code_placeholder));
+            ui.add_space(8.0);
+            let has_code = !self.code_input.trim().is_empty();
+            let submitted = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let clicked = theme::button(ui, has_code, theme::secondary(t.join_button)).clicked();
+            if has_code && (clicked || submitted) {
+                self.start(&ctx, Role::Guest);
+            }
+        });
+    }
+
+    fn running(&mut self, ui: &mut egui::Ui) {
+        let t = self.lang.texts();
+        let Some(session) = &mut self.session else {
+            return;
+        };
+
+        theme::card(ui, |ui| {
+            match (session.role, &session.code, session.connected) {
+                (Role::Host, Some(code), _) => {
+                    theme::title(ui, "🖥", t.ready_title);
+                    theme::hint(ui, t.ready_hint);
+                    ui.add_space(10.0);
+                    theme::code_box(ui, code);
+                    ui.add_space(8.0);
+                    let label = if self.copied { t.copied } else { t.copy };
+                    if theme::button(ui, true, theme::primary(label)).clicked() {
+                        ui.copy_text(code.clone());
+                        self.copied = true;
+                    }
+                    ui.add_space(12.0);
+                    match session.guests {
+                        0 => theme::status(ui, theme::WAITING, t.waiting),
+                        1 => theme::status(ui, theme::ONLINE, t.one_guest),
+                        n => theme::status(ui, theme::ONLINE, &format!("{n} {}", t.many_guests)),
+                    }
+                    theme::hint(ui, t.in_game_host);
+                }
+                (Role::Guest, _, true) => {
+                    theme::status(ui, theme::ONLINE, t.connected);
+                    ui.add_space(10.0);
+                    theme::hint(ui, t.in_game_join);
+                    theme::hint(ui, t.address);
+                    ui.add_space(6.0);
+                    theme::code_box(ui, "127.0.0.1");
+                }
+                (role, _, _) => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(match role {
+                            Role::Host => t.preparing,
+                            Role::Guest => t.connecting,
+                        });
+                    });
+                }
+            }
+        });
+
+        ui.add_space(12.0);
+        if theme::button(ui, session.stop.is_some(), theme::secondary(t.stop)).clicked()
+            && let Some(stop) = session.stop.take()
+        {
+            stop.send(()).ok();
+        }
     }
 }
 
-fn prompt(question: &str) -> Result<String> {
-    print!("{question}");
-    std::io::stdout().flush()?;
-    let mut answer = String::new();
-    std::io::stdin().read_line(&mut answer)?;
-    Ok(answer.trim().to_owned())
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.receive();
+        egui::CentralPanel::default()
+            .frame(theme::background())
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if theme::header(ui, &mut self.lang) {
+                        // Sans écriture possible, le choix vaut pour cette fois.
+                        self.lang.save().ok();
+                    }
+                    theme::stretched(ui, |ui| {
+                        if self.session.is_some() {
+                            self.running(ui);
+                        } else {
+                            self.home(ui);
+                        }
+                    });
+                    if let Some(notice) = &self.notice {
+                        ui.add_space(12.0);
+                        theme::notice(ui, &notice.text(self.lang));
+                    }
+                });
+            });
+    }
+
+    /// Ferme proprement la connexion pour que l'autre côté soit prévenu.
+    fn on_exit(&mut self) {
+        if let Some(mut session) = self.session.take() {
+            if let Some(stop) = session.stop.take() {
+                stop.send(()).ok();
+            }
+            self.runtime.block_on(async {
+                tokio::time::timeout(Duration::from_secs(2), session.task)
+                    .await
+                    .ok();
+            });
+        }
+    }
 }
