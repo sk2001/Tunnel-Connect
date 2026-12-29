@@ -1,22 +1,22 @@
 # d2-connect
 
-Jouer à Diablo II: Lord of Destruction (1.14d) en « TCP/IP » à distance, sans VPN.
-La fenêtre `d2-connect` relaie le port 4000 entre deux PC par une connexion pair à pair chiffrée
-([iroh](https://github.com/n0-computer/iroh)).
+Play Diablo II: Lord of Destruction (1.14d) "TCP/IP" games remotely, without a VPN.
+The `d2-connect` window relays port 4000 between two PCs over an encrypted peer-to-peer
+connection ([iroh](https://github.com/n0-computer/iroh)).
 
-> **Statut : prototype.** Il compile et le tunnel est testé sur un seul PC. Il n'a pas
-> encore été essayé avec le jeu ni entre deux réseaux différents.
+> **Status: prototype.** It builds, and the tunnel has been tested on a single PC. It has
+> not yet been tried with the game or between two different networks.
 
-## Télécharger
+## Download
 
-Les [releases](https://github.com/sk2001/d2-connect/releases) contiennent une archive
-pour Windows (`.zip`) et une pour Linux (`.tar.gz`), en x86_64. Les exécutables ne sont
-pas signés.
+The [releases](https://github.com/sk2001/d2-connect/releases) contain one archive for
+Windows (`.zip`) and one for Linux (`.tar.gz`), both x86_64. The executables are not
+signed.
 
-Sous Linux, Diablo II tourne avec Wine et d2-connect en natif. Il faut une session X11
-ou Wayland avec `libxkbcommon-x11`. Cette combinaison n'a pas été essayée.
+On Linux, Diablo II runs under Wine and d2-connect runs natively. It needs an X11 or
+Wayland session with `libxkbcommon-x11`. This combination has not been tried.
 
-Pour publier une version, pousse un tag :
+To publish a version, push a tag:
 
 ```powershell
 git tag v0.1.0
@@ -26,10 +26,14 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-## Compiler
+## Build
 
-Il faut Rust 1.95 ou plus récent ([rustup](https://rustup.rs)) et les outils C++ de
-Visual Studio 2022.
+You need Rust 1.95 or later ([rustup](https://rustup.rs)). On Windows, you also need the
+Visual Studio 2022 C++ build tools. On Debian or Ubuntu:
+
+```bash
+sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev
+```
 
 ```powershell
 cargo test
@@ -39,33 +43,34 @@ cargo test
 cargo build --release
 ```
 
-La fenêtre est `target\release\d2-connect.exe` : ton ami n'a besoin que de ce fichier.
+On Windows, the window is `target\release\d2-connect.exe`: your friend only needs that
+file.
 
-## Jouer
+## Play
 
-**Hôte**
+**Host**
 
-1. Lance `d2-connect.exe`, clique sur « Héberger », puis « Copier le code » et envoie-le à ton ami.
-2. Dans le jeu : Other Multiplayer > TCP/IP Game > Host Game.
+1. Start `d2-connect`, click "Create a game", then "Copy code" and send it to your friend.
+2. In game: Other Multiplayer > TCP/IP Game > Host Game.
 
-**Invité**
+**Guest**
 
-1. Lance `d2-connect.exe`, colle le code et clique sur « Rejoindre ».
-2. Dans le jeu : Other Multiplayer > TCP/IP Game > Join Game, adresse `127.0.0.1`.
+1. Start `d2-connect`, paste the code and click "Connect".
+2. In game: Other Multiplayer > TCP/IP Game > Join Game, address `127.0.0.1`.
 
-Lance le jeu toi-même. S'il s'ouvre sur Battle.net, reviens au menu principal. Garde la
-fenêtre de `d2-connect` ouverte pendant la partie.
+Start the game yourself. If it opens on Battle.net, go back to the main menu. Keep the
+`d2-connect` window open while you play.
 
-## Langue
+## Language
 
-L'anglais est la langue par défaut. Le sélecteur `EN` / `FR`, en haut de la fenêtre,
-change la langue ; le choix est conservé dans `%APPDATA%\d2-connect\language`.
-Les noms de boutons cités dans ce guide sont ceux de l'interface française. La console
-utilise le même réglage et accepte `--lang en` ou `--lang fr`.
+English is the default. The `EN` / `FR` selector at the top of the window changes the
+language. The choice is saved in `%APPDATA%\d2-connect\language` on Windows, and in
+`~/.config/d2-connect/language` (or under `$XDG_CONFIG_HOME`) on Linux. The console
+version uses the same setting and accepts `--lang en` or `--lang fr`.
 
-## En console
+## Console
 
-`d2-connect-cli.exe` fait la même chose sans fenêtre :
+`d2-connect-cli` does the same without a window:
 
 ```powershell
 .\target\release\d2-connect-cli.exe host
@@ -75,14 +80,13 @@ utilise le même réglage et accepte `--lang en` ou `--lang fr`.
 .\target\release\d2-connect-cli.exe join <code>
 ```
 
-## Limites
+## Limitations
 
-- La mise en relation passe par les serveurs publics d'iroh (projet n0). Si la
-  connexion directe échoue, le trafic chiffré transite aussi par leurs relais.
-- Toute personne qui possède le code peut se connecter tant que la session de l'hôte
-  est ouverte.
+- Peers find each other through the public iroh servers (n0 project). If a direct
+  connection fails, the encrypted traffic also goes through their relays.
+- Anyone who has the code can connect while the host's session is open.
 
-## À vérifier en jeu
+## To check in game
 
-- Diablo II accepte-t-il `127.0.0.1` dans « Join Game » ?
-- Le seul port TCP 4000 suffit-il ?
+- Does Diablo II accept `127.0.0.1` in "Join Game"?
+- Is TCP port 4000 alone enough?
