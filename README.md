@@ -7,6 +7,25 @@ La fenêtre `d2-connect` relaie le port 4000 entre deux PC par une connexion pai
 > **Statut : prototype.** Il compile et le tunnel est testé sur un seul PC. Il n'a pas
 > encore été essayé avec le jeu ni entre deux réseaux différents.
 
+## Télécharger
+
+Les [releases](https://github.com/sk2001/d2-connect/releases) contiennent une archive
+pour Windows (`.zip`) et une pour Linux (`.tar.gz`), en x86_64. Les exécutables ne sont
+pas signés.
+
+Sous Linux, Diablo II tourne avec Wine et d2-connect en natif. Il faut une session X11
+ou Wayland avec `libxkbcommon-x11`. Cette combinaison n'a pas été essayée.
+
+Pour publier une version, pousse un tag :
+
+```powershell
+git tag v0.1.0
+```
+
+```powershell
+git push origin v0.1.0
+```
+
 ## Compiler
 
 Il faut Rust 1.95 ou plus récent ([rustup](https://rustup.rs)) et les outils C++ de

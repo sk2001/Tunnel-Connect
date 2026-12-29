@@ -39,8 +39,8 @@ impl Lang {
     }
 
     pub fn save(self) -> io::Result<()> {
-        let path =
-            settings_file().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "APPDATA"))?;
+        let path = settings_file()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no settings folder"))?;
         self.save_to(&path)
     }
 
@@ -59,10 +59,18 @@ impl Lang {
     }
 }
 
-/// `%APPDATA%\d2-connect\language`
+/// `%APPDATA%\d2-connect\language` sous Windows,
+/// `$XDG_CONFIG_HOME/d2-connect/language` (à défaut `~/.config`) sous Linux.
 fn settings_file() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(base).join("d2-connect").join("language"))
+    let base = if cfg!(windows) {
+        PathBuf::from(std::env::var_os("APPDATA")?)
+    } else {
+        match std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
+            Some(folder) => PathBuf::from(folder),
+            None => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
+        }
+    };
+    Some(base.join("d2-connect").join("language"))
 }
 
 /// Problème que l'utilisateur doit comprendre, traduit à l'affichage.
