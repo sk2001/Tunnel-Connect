@@ -2,8 +2,12 @@ name: Release
 
 # Un tag « v1.2.3 » publie une release. Un lancement manuel construit
 # seulement les archives, sans rien publier.
+# Sur main, un changement de dépendances construit aussi les archives : le
+# cache ainsi rempli sert aux tags, qui ne voient pas ceux des autres tags.
 on:
   push:
+    branches: [main]
+    paths: [Cargo.toml, Cargo.lock, .github/workflows/release.yml]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -11,7 +15,9 @@ permissions:
   contents: read
 
 jobs:
+  # Sur main, les tests tournent déjà dans leur propre workflow.
   test:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/ci.yml
 
   # En parallèle des tests ; la publication attend les deux.
