@@ -4,9 +4,6 @@ Play Diablo II: Lord of Destruction (1.14d) "TCP/IP" games remotely, without a V
 The `d2-connect` window relays port 4000 between two PCs over an encrypted peer-to-peer
 connection ([iroh](https://github.com/n0-computer/iroh)).
 
-> **Status: prototype.** It builds, and the tunnel has been tested on a single PC. It has
-> not yet been tried with the game or between two different networks.
-
 ## Download
 
 The [releases](https://github.com/sk2001/d2-connect/releases) contain one archive for
@@ -19,11 +16,11 @@ Wayland session with `libxkbcommon-x11`. This combination has not been tried.
 To publish a version, push a tag:
 
 ```powershell
-git tag v0.1.0
+git tag v1.0.1
 ```
 
 ```powershell
-git push origin v0.1.0
+git push origin v1.0.1
 ```
 
 ## Build
@@ -85,8 +82,3 @@ version uses the same setting and accepts `--lang en` or `--lang fr`.
 - Peers find each other through the public iroh servers (n0 project). If a direct
   connection fails, the encrypted traffic also goes through their relays.
 - Anyone who has the code can connect while the host's session is open.
-
-## To check in game
-
-- Does Diablo II accept `127.0.0.1` in "Join Game"?
-- Is TCP port 4000 alone enough?
