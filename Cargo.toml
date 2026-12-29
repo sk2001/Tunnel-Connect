@@ -1,0 +1,12 @@
+[package]
+name = "d2-connect"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+description = "Tunnel pair à pair pour jouer à Diablo II en TCP/IP sans VPN"
+publish = false
+
+[dependencies]
+anyhow = "1"
+iroh = "1.7"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "time"] }
