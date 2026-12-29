@@ -9,7 +9,32 @@ on:
 permissions:
   contents: read
 
+env:
+  # Sans symboles de débogage : compilation et édition des liens plus rapides.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
+  # Sous Linux seulement : d2-connect n'a presque pas de code propre à Windows.
+  lint:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev
+
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+
+      - run: cargo fmt --check
+
+      # Conserve les bibliothèques compilées d'une exécution à l'autre.
+      - uses: Swatinem/rust-cache@v2
+
+      - run: cargo clippy --all-targets --locked -- -D warnings
+
   test:
     strategy:
       fail-fast: false
@@ -26,11 +51,9 @@ jobs:
           sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev
 
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       # Conserve les bibliothèques compilées d'une exécution à l'autre.
       - uses: Swatinem/rust-cache@v2
 
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked

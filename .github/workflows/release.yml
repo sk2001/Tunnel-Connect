@@ -14,8 +14,8 @@ jobs:
   test:
     uses: ./.github/workflows/ci.yml
 
+  # En parallèle des tests ; la publication attend les deux.
   build:
-    needs: test
     strategy:
       matrix:
         include:
@@ -74,7 +74,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [test, build]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

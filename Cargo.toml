@@ -8,6 +8,20 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-eframe = "0.38.1"
+# OpenGL (glow) au lieu de wgpu : bien moins de code à compiler.
+eframe = { version = "0.38.1", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "system_fonts",
+    "wayland",
+    "x11",
+] }
 iroh = "1.7"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+
+# Réglages par défaut de winit sous Linux (dont les décorations Wayland),
+# qu'eframe n'active plus sans ses propres réglages par défaut.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = "0.30"

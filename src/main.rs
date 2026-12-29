@@ -290,7 +290,7 @@ impl eframe::App for App {
     }
 
     /// Ferme proprement la connexion pour que l'autre côté soit prévenu.
-    fn on_exit(&mut self) {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         if let Some(mut session) = self.session.take() {
             if let Some(stop) = session.stop.take() {
                 stop.send(()).ok();
