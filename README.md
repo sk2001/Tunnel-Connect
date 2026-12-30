@@ -40,8 +40,7 @@ cargo test
 cargo build --release
 ```
 
-On Windows, the window is `target\release\tunnel-connect.exe`: your friends only need that
-file.
+On Windows, the window is `target\release\tunnel-connect.exe`.
 
 ## Profiles
 
@@ -128,3 +127,18 @@ language. The console version uses the same setting and accepts `--lang en` or `
   connection fails, the encrypted traffic also goes through their relays.
 - LAN discovery by broadcast is not relayed.
 - Do not run two copies of Tunnel-Connect at the same time: they share the same identity.
+
+## License
+
+Tunnel-Connect is licensed under either [MIT](LICENSE-MIT) or
+[Apache-2.0](LICENSE-APACHE), at your option. Unless you state otherwise, a contribution you
+submit for inclusion is licensed the same way, without additional terms.
+
+The libraries included in the executables keep their own licences, listed in
+[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). Each release archive contains it. If
+you pass the program on, pass these files with it. After a change to `Cargo.lock`, update the
+list:
+
+```powershell
+python tools/third_party_licenses.py
+```

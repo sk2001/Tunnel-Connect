@@ -61,15 +61,15 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path target/release/tunnel-connect.exe, target/release/tunnel-connect-cli.exe, README.md -DestinationPath dist/tunnel-connect-${{ matrix.name }}.zip
+          Compress-Archive -Path target/release/tunnel-connect.exe, target/release/tunnel-connect-cli.exe, README.md, LICENSE-MIT, LICENSE-APACHE, THIRD-PARTY-LICENSES.txt -DestinationPath dist/tunnel-connect-${{ matrix.name }}.zip
 
       # tar conserve le droit d'exécution, contrairement au zip.
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir dist
-          cp target/release/tunnel-connect target/release/tunnel-connect-cli README.md dist/
-          tar -czf tunnel-connect-${{ matrix.name }}.tar.gz -C dist tunnel-connect tunnel-connect-cli README.md
+          cp target/release/tunnel-connect target/release/tunnel-connect-cli README.md LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt dist/
+          tar -czf tunnel-connect-${{ matrix.name }}.tar.gz -C dist tunnel-connect tunnel-connect-cli README.md LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt
           rm dist/*
           mv tunnel-connect-${{ matrix.name }}.tar.gz dist/
 
