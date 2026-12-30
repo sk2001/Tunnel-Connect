@@ -59,8 +59,8 @@ impl Lang {
     }
 }
 
-/// `%APPDATA%\d2-connect\language` sous Windows,
-/// `$XDG_CONFIG_HOME/d2-connect/language` (à défaut `~/.config`) sous Linux.
+/// `%APPDATA%\tunnel-connect\language` sous Windows,
+/// `$XDG_CONFIG_HOME/tunnel-connect/language` (à défaut `~/.config`) sous Linux.
 fn settings_file() -> Option<PathBuf> {
     let base = if cfg!(windows) {
         PathBuf::from(std::env::var_os("APPDATA")?)
@@ -70,7 +70,7 @@ fn settings_file() -> Option<PathBuf> {
             None => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
         }
     };
-    Some(base.join("d2-connect").join("language"))
+    Some(base.join("tunnel-connect").join("language"))
 }
 
 /// Problème que l'utilisateur doit comprendre, traduit à l'affichage.
@@ -102,8 +102,8 @@ impl Problem {
                 "Le port 4000 est déjà utilisé sur ce PC",
             ),
             Self::HostSilent => (
-                "The host is not answering: is their d2-connect open?",
-                "L'hôte ne répond pas : son d2-connect est-il ouvert ?",
+                "The host is not answering: is their tunnel-connect open?",
+                "L'hôte ne répond pas : son tunnel-connect est-il ouvert ?",
             ),
             Self::HostUnreachable => (
                 "Cannot connect to the host: is the code up to date?",
@@ -230,8 +230,8 @@ const EN: Texts = Texts {
     host_gone: "Connection with the host closed",
     cli_usage: "\
 Usage:
-  d2-connect-cli host             host and get a code
-  d2-connect-cli join <code>      join a friend
+  tunnel-connect-cli host             host and get a code
+  tunnel-connect-cli join <code>      join a friend
 Options:
   --lang <en|fr>                  choose and remember the language",
     cli_code: "Send this code to your friend:",
@@ -267,8 +267,8 @@ const FR: Texts = Texts {
     host_gone: "Connexion avec l'hôte fermée",
     cli_usage: "\
 Utilisation :
-  d2-connect-cli host             héberger et obtenir un code
-  d2-connect-cli join <code>      rejoindre un ami
+  tunnel-connect-cli host             héberger et obtenir un code
+  tunnel-connect-cli join <code>      rejoindre un ami
 Options :
   --lang <en|fr>                  choisir et retenir la langue",
     cli_code: "Donne ce code à ton ami :",
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn english_by_default_then_remembers_the_choice() {
-        let folder = std::env::temp_dir().join(format!("d2-connect-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("tunnel-connect-{}", std::process::id()));
         let path = folder.join("language");
 
         assert_eq!(Lang::load_from(&path), Lang::En);

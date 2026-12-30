@@ -1,4 +1,4 @@
-//! Fenêtre de d2-connect.
+//! Fenêtre de tunnel-connect.
 
 // Sans console derrière la fenêtre dans la version finale.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -10,13 +10,13 @@ use std::{
     time::Duration,
 };
 
-use d2_connect::{
+use eframe::egui;
+use tokio::{runtime::Runtime, sync::oneshot, task::JoinHandle};
+use tunnel_connect::{
     Event, Notify,
     i18n::{Failure, Lang},
     session::{self, parse_code},
 };
-use eframe::egui;
-use tokio::{runtime::Runtime, sync::oneshot, task::JoinHandle};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = Runtime::new()?;
@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     };
     eframe::run_native(
-        "d2-connect",
+        "Tunnel-Connect",
         options,
         Box::new(|cc| {
             theme::apply(&cc.egui_ctx);

@@ -14,7 +14,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  # Sous Linux seulement : d2-connect n'a presque pas de code propre à Windows.
+  # Sous Linux seulement : tunnel-connect n'a presque pas de code propre à Windows.
   lint:
     runs-on: ubuntu-22.04
     steps:

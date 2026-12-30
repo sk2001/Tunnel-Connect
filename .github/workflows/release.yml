@@ -61,17 +61,17 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path target/release/d2-connect.exe, target/release/d2-connect-cli.exe, README.md -DestinationPath dist/d2-connect-${{ matrix.name }}.zip
+          Compress-Archive -Path target/release/tunnel-connect.exe, target/release/tunnel-connect-cli.exe, README.md -DestinationPath dist/tunnel-connect-${{ matrix.name }}.zip
 
       # tar conserve le droit d'exécution, contrairement au zip.
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir dist
-          cp target/release/d2-connect target/release/d2-connect-cli README.md dist/
-          tar -czf d2-connect-${{ matrix.name }}.tar.gz -C dist d2-connect d2-connect-cli README.md
+          cp target/release/tunnel-connect target/release/tunnel-connect-cli README.md dist/
+          tar -czf tunnel-connect-${{ matrix.name }}.tar.gz -C dist tunnel-connect tunnel-connect-cli README.md
           rm dist/*
-          mv d2-connect-${{ matrix.name }}.tar.gz dist/
+          mv tunnel-connect-${{ matrix.name }}.tar.gz dist/
 
       - uses: actions/upload-artifact@v7
         with:
@@ -97,5 +97,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd dist
-          sha256sum d2-connect-* > SHA256SUMS
+          sha256sum tunnel-connect-* > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" * --generate-notes --verify-tag

@@ -3,12 +3,12 @@
 
 use std::{net::Ipv4Addr, sync::Arc, time::Duration};
 
-use d2_connect::{ALPN, Notify, serve_host, serve_join};
 use iroh::{Endpoint, RelayMode, endpoint::presets};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
 };
+use tunnel_connect::{ALPN, Notify, serve_host, serve_join};
 
 #[tokio::test]
 async fn relays_both_directions_when_the_server_speaks_first() -> anyhow::Result<()> {

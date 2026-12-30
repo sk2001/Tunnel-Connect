@@ -1,14 +1,14 @@
-//! Version console de d2-connect.
+//! Version console de tunnel-connect.
 
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use d2_connect::{
+use iroh::EndpointId;
+use tunnel_connect::{
     Event, Notify,
     i18n::{Failure, Lang},
     session::{self, parse_code},
 };
-use iroh::EndpointId;
 
 enum Mode {
     Host,

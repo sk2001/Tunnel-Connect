@@ -1,10 +1,10 @@
 //! Style « moderne épuré » de la fenêtre : couleurs et éléments réutilisés.
 
-use d2_connect::i18n::Lang;
 use eframe::egui::{
     self, Align, Button, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke, TextEdit,
     Ui, vec2,
 };
+use tunnel_connect::i18n::Lang;
 
 const BACKGROUND: Color32 = Color32::from_rgb(0x0f, 0x17, 0x2a);
 const CARD: Color32 = Color32::from_rgb(0x1e, 0x29, 0x3b);
@@ -57,7 +57,7 @@ pub fn header(ui: &mut Ui, lang: &mut Lang) -> bool {
             egui::FontId::proportional(17.0),
             ON_ACCENT,
         );
-        ui.label(RichText::new("d2-connect").size(24.0).strong());
+        ui.label(RichText::new("Tunnel-Connect").size(24.0).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.selectable_value(lang, Lang::Fr, "FR");
             ui.selectable_value(lang, Lang::En, "EN");
