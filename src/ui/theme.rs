@@ -82,6 +82,18 @@ pub fn card(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
         });
 }
 
+/// Carte basse, pour une ligne d'une liste.
+pub fn row(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
+    Frame::new()
+        .fill(CARD)
+        .corner_radius(RADIUS)
+        .inner_margin(Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            content(ui);
+        });
+}
+
 /// Aligne à gauche en étirant les boutons sur toute la largeur.
 pub fn stretched(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     ui.with_layout(

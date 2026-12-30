@@ -49,6 +49,11 @@ impl Editor {
 }
 
 impl State {
+    /// Ouvre l'éditeur d'un nouveau profil.
+    pub fn add(&mut self) {
+        self.editor = Some(Editor::default());
+    }
+
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -57,29 +62,28 @@ impl State {
         notice: &mut Option<Failure>,
     ) {
         let t = lang.texts();
+        if self.editor.is_some() {
+            theme::card(ui, |ui| self.edit(ui, lang, manager, notice));
+            ui.add_space(8.0);
+        }
         // Relus à chaque dessin : les fichiers peuvent être modifiés à la main.
         let profiles = manager.store().profiles();
         if profiles.is_empty() {
             theme::hint(ui, t.no_profile);
         }
         for (id, profile) in profiles {
-            ui.add_space(8.0);
+            ui.add_space(4.0);
             ui.push_id(&id, |ui| {
-                theme::card(ui, |ui| match &profile {
+                theme::row(ui, |ui| match &profile {
                     Ok(profile) => self.profile(ui, t, manager, notice, &id, profile),
                     Err(error) => theme::notice(ui, &Failure::from(error).text(lang)),
                 });
             });
         }
-        ui.add_space(8.0);
-        if self.editor.is_some() {
-            theme::card(ui, |ui| self.edit(ui, lang, manager, notice));
-        } else if ui.button(t.new_profile).clicked() {
-            self.editor = Some(Editor::default());
-        }
         self.confirm_delete(ui, t, manager, notice);
     }
 
+    /// Une ligne : les boutons à droite, le nom et les ports dans la place restante.
     fn profile(
         &mut self,
         ui: &mut Ui,
@@ -89,43 +93,49 @@ impl State {
         id: &str,
         profile: &Profile,
     ) {
-        ui.label(RichText::new(&profile.name).strong());
         let ports: Vec<_> = profile.ports.iter().map(ToString::to_string).collect();
-        theme::hint(ui, &ports.join("   "));
-        ui.horizontal(|ui| {
-            let hosted = manager.is_hosted(id);
-            if ui
-                .add_enabled(!hosted, egui::Button::new(t.host_button))
-                .clicked()
-            {
-                *notice = manager.host(id).err().map(|e| Failure::from(&e));
-            }
-            if let Some(code) = &profile.code
-                && ui.button(t.join_button).clicked()
-            {
-                match parse_code(code) {
-                    Ok(code) => {
-                        manager.join(code, Some(id.to_owned()));
-                        *notice = None;
-                    }
-                    Err(error) => *notice = Some(Failure::from(&error)),
+        let hosted = manager.is_hosted(id);
+        egui::Sides::new().shrink_left().truncate().show(
+            ui,
+            |ui| {
+                ui.label(RichText::new(&profile.name).strong());
+                theme::hint(ui, &ports.join("  "));
+            },
+            // De droite à gauche.
+            |ui| {
+                if ui
+                    .add_enabled(!hosted, egui::Button::new(t.delete))
+                    .clicked()
+                {
+                    self.deleting = Some(id.to_owned());
                 }
-            }
-            if ui.button(t.edit).clicked() {
-                self.editor = Some(Editor {
-                    id: Some(id.to_owned()),
-                    name: profile.name.clone(),
-                    ports: ports.join("\n"),
-                    code: profile.code.clone().unwrap_or_default(),
-                });
-            }
-            if ui
-                .add_enabled(!hosted, egui::Button::new(t.delete))
-                .clicked()
-            {
-                self.deleting = Some(id.to_owned());
-            }
-        });
+                if ui.button(t.edit).clicked() {
+                    self.editor = Some(Editor {
+                        id: Some(id.to_owned()),
+                        name: profile.name.clone(),
+                        ports: ports.join("\n"),
+                        code: profile.code.clone().unwrap_or_default(),
+                    });
+                }
+                if let Some(code) = &profile.code
+                    && ui.button(t.join_button).clicked()
+                {
+                    match parse_code(code) {
+                        Ok(code) => {
+                            manager.join(code, Some(id.to_owned()));
+                            *notice = None;
+                        }
+                        Err(error) => *notice = Some(Failure::from(&error)),
+                    }
+                }
+                if ui
+                    .add_enabled(!hosted, egui::Button::new(t.host_button))
+                    .clicked()
+                {
+                    *notice = manager.host(id).err().map(|e| Failure::from(&e));
+                }
+            },
+        );
     }
 
     fn edit(

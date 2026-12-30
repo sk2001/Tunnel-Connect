@@ -19,6 +19,7 @@ enum Tab {
     #[default]
     Tunnels,
     Profiles,
+    Join,
 }
 
 pub struct App {
@@ -55,6 +56,42 @@ impl App {
             machine_name,
         }
     }
+}
+
+fn numbers(manager: &Manager) -> Vec<u64> {
+    manager
+        .snapshots()
+        .into_iter()
+        .map(|(number, _)| number)
+        .collect()
+}
+
+/// Les onglets et, à droite, l'ajout d'un profil.
+fn tabs(
+    ui: &mut egui::Ui,
+    lang: Lang,
+    tab: &mut Tab,
+    count: usize,
+    profiles: &mut profiles::State,
+) {
+    let t = lang.texts();
+    ui.horizontal(|ui| {
+        theme::tab(
+            ui,
+            tab,
+            Tab::Tunnels,
+            &format!("📡  {} ({count})", t.active),
+        );
+        theme::tab(ui, tab, Tab::Profiles, &format!("📋  {}", t.profiles));
+        theme::tab(ui, tab, Tab::Join, &format!("➡  {}", t.join_tab));
+        if *tab == Tab::Profiles {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(t.new_profile).clicked() {
+                    profiles.add();
+                }
+            });
+        }
+    });
 }
 
 fn join_card(
@@ -113,36 +150,30 @@ impl eframe::App for App {
                             theme::notice(ui, &notice.text(self.lang));
                             ui.add_space(12.0);
                         }
-                        let t = self.lang.texts();
-                        let count = manager.snapshots().len();
-                        ui.horizontal(|ui| {
-                            let tunnels = format!("📡  {} ({count})", t.active);
-                            theme::tab(ui, &mut self.tab, Tab::Tunnels, &tunnels);
-                            let profiles = format!("📋  {}", t.profiles);
-                            theme::tab(ui, &mut self.tab, Tab::Profiles, &profiles);
-                        });
+                        let before = numbers(manager);
+                        let count = before.len();
+                        tabs(ui, self.lang, &mut self.tab, count, &mut self.profiles);
                         ui.separator();
                         ui.add_space(8.0);
                         match self.tab {
-                            Tab::Tunnels => {
-                                self.dashboard.show(ui, self.lang, manager);
-                                ui.add_space(18.0);
-                                join_card(
-                                    ui,
-                                    self.lang,
-                                    manager,
-                                    &mut self.code_input,
-                                    &mut self.machine_name,
-                                    &mut self.notice,
-                                );
-                            }
+                            Tab::Tunnels => self.dashboard.show(ui, self.lang, manager),
                             Tab::Profiles => {
                                 self.profiles.show(ui, self.lang, manager, &mut self.notice);
-                                // Un tunnel vient d'être lancé : on le montre.
-                                if manager.snapshots().len() > count {
-                                    self.tab = Tab::Tunnels;
-                                }
                             }
+                            Tab::Join => join_card(
+                                ui,
+                                self.lang,
+                                manager,
+                                &mut self.code_input,
+                                &mut self.machine_name,
+                                &mut self.notice,
+                            ),
+                        }
+                        // Un tunnel vient d'être lancé : on le montre, déplié.
+                        let new = numbers(manager).into_iter().find(|n| !before.contains(n));
+                        if let Some(number) = new {
+                            self.dashboard.expand(number);
+                            self.tab = Tab::Tunnels;
                         }
                     });
                 });

@@ -31,6 +31,11 @@ struct Ban {
 }
 
 impl State {
+    /// Affiche le détail de ce tunnel.
+    pub fn expand(&mut self, number: u64) {
+        self.expanded.insert(number);
+    }
+
     pub fn show(&mut self, ui: &mut Ui, lang: Lang, manager: &mut Manager) {
         let t = lang.texts();
         let snapshots = manager.snapshots();
