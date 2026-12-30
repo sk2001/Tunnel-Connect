@@ -85,7 +85,7 @@ impl Manager {
         let name = profile
             .as_deref()
             .and_then(|id| self.store.load(id).ok())
-            .map_or_else(String::new, |profile| profile.name);
+            .map_or_else(|| code.to_string().chars().take(8).collect(), |p| p.name);
         let mut snapshot = Snapshot::new(Role::Guest, name);
         snapshot.code = Some(code.to_string());
         snapshot.profile = profile.clone();
