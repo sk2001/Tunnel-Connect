@@ -17,9 +17,9 @@ use tunnel_connect::{
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Tab {
     #[default]
+    Join,
     Tunnels,
     Profiles,
-    Join,
 }
 
 pub struct App {
@@ -38,14 +38,8 @@ pub struct App {
 impl App {
     pub fn new(runtime: Runtime, manager: Manager) -> Self {
         let machine_name = manager.store().machine_name();
-        // Sans tunnel au démarrage, les profils sont le point de départ.
-        let tab = if manager.store().profiles().is_empty() {
-            Tab::Tunnels
-        } else {
-            Tab::Profiles
-        };
         Self {
-            tab,
+            tab: Tab::default(),
             runtime,
             manager: Some(manager),
             lang: Lang::load(),
@@ -76,6 +70,7 @@ fn tabs(
 ) {
     let t = lang.texts();
     ui.horizontal(|ui| {
+        theme::tab(ui, tab, Tab::Join, &format!("➡  {}", t.join_tab));
         theme::tab(
             ui,
             tab,
@@ -83,7 +78,6 @@ fn tabs(
             &format!("📡  {} ({count})", t.active),
         );
         theme::tab(ui, tab, Tab::Profiles, &format!("📋  {}", t.profiles));
-        theme::tab(ui, tab, Tab::Join, &format!("➡  {}", t.join_tab));
         if *tab == Tab::Profiles {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(t.new_profile).clicked() {
