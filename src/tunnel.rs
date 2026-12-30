@@ -204,8 +204,6 @@ pub enum Command {
     /// Invité : se connecte avec un autre code.
     ChangeCode(EndpointId),
     Reconnect,
-    /// Invité : enregistre ce tunnel comme profil.
-    Save,
 }
 
 /// L'état d'un tunnel, partagé avec l'interface.

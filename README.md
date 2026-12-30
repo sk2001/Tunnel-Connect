@@ -74,7 +74,7 @@ hosted profile apply the next time you host it.
 1. Start Tunnel-Connect, paste the code under "Join with a code" and click "Connect".
 2. In your program, connect to the address shown, usually `127.0.0.1`. If a port is
    already used on your PC, another address such as `127.0.0.2` is chosen.
-3. "Save as profile" keeps the code and the ports for next time.
+3. The host is saved in your profiles: next time, click "Connect" there.
 
 Several tunnels can be active at the same time, hosted or joined. Keep the window open
 while you use them.

@@ -151,10 +151,16 @@ async fn scenario() {
         .id
         .clone();
 
-    // Enregistré, le profil suivra les changements de code.
-    friend.command(joined, Command::Save);
+    // Le profil est enregistré tout seul et suivra les changements de code.
     let saved = wait(&friend, joined, |s| s.profile.is_some()).await;
     let saved = saved.profile.unwrap();
+
+    // Le même code ne crée pas un second profil.
+    let again = friend.join(code, None);
+    let again_state = wait(&friend, again, |s| s.profile.is_some()).await;
+    assert_eq!(again_state.profile.as_ref(), Some(&saved));
+    assert_eq!(friend.store().profiles().len(), 1);
+    friend.command(again, Command::Stop);
 
     host.command(hosting, Command::Kick(other_id.clone()));
     wait(&other, joined_other, |s| s.status == Status::Kicked).await;

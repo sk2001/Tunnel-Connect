@@ -509,7 +509,6 @@ impl Guest {
                 self.board.update(|s| s.notice = None);
                 self.dial(self.code);
             }
-            Command::Save => self.save(),
             _ => {}
         }
     }
@@ -623,11 +622,13 @@ impl Guest {
             profile_id,
             _control: send,
         });
-        self.remember();
         self.board.update(|s| {
             s.status = Status::Connected;
             s.notice = None;
         });
+        // Après le statut : une erreur d'écriture doit rester affichée.
+        self.save();
+        self.remember();
     }
 
     fn refused(&mut self, refusal: Refusal) {
@@ -724,14 +725,25 @@ impl Guest {
         }
     }
 
+    /// Enregistre l'hôte rejoint, sauf si un profil a déjà son code.
     fn save(&mut self) {
-        if self.saved.is_some() || self.ports.is_empty() {
+        if self.saved.is_some() {
+            return;
+        }
+        let code = self.code.to_string();
+        let known = self.store.profiles().into_iter().find(|(_, profile)| {
+            profile
+                .as_ref()
+                .is_ok_and(|p| p.code.as_deref() == Some(code.as_str()))
+        });
+        if let Some((id, _)) = known {
+            self.saved = Some(id);
             return;
         }
         let profile = Profile {
             name: self.name.clone(),
             ports: self.ports.clone(),
-            code: Some(self.code.to_string()),
+            code: Some(code),
         };
         match self.store.create(&profile) {
             Ok(id) => self.saved = Some(id),

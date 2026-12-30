@@ -155,12 +155,6 @@ impl State {
                 if lost && ui.button(t.reconnect).clicked() {
                     manager.command(number, Command::Reconnect);
                 }
-                if snapshot.profile.is_none()
-                    && !snapshot.ports.is_empty()
-                    && ui.button(t.save_profile).clicked()
-                {
-                    manager.command(number, Command::Save);
-                }
             }
             if ui.button(t.stop).clicked() {
                 self.editing.remove(&number);
