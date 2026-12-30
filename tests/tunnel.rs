@@ -18,9 +18,23 @@ use tunnel_connect::{
 /// Un serveur TCP et un serveur UDP qui renvoient ce qu'ils reçoivent, sur le
 /// même port. Le serveur TCP parle en premier.
 async fn fake_server() -> u16 {
-    let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let port = tcp.local_addr().unwrap().port();
-    let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+    // Un port libre en TCP peut être pris ou réservé en UDP (plages exclues de
+    // Windows) : les écoutes refusées restent ouvertes pour obtenir un autre port.
+    let mut refused = Vec::new();
+    let (tcp, port, udp) = loop {
+        let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        match UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await {
+            Ok(udp) => break (tcp, port, udp),
+            Err(error) => {
+                assert!(
+                    refused.len() < 2000,
+                    "no port free for TCP and UDP: {error}"
+                );
+                refused.push(tcp);
+            }
+        }
+    };
     tokio::spawn(async move {
         while let Ok((mut socket, _)) = tcp.accept().await {
             tokio::spawn(async move {

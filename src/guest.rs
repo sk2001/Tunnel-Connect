@@ -622,13 +622,13 @@ impl Guest {
             profile_id,
             _control: send,
         });
-        self.board.update(|s| {
-            s.status = Status::Connected;
-            s.notice = None;
-        });
-        // Après le statut : une erreur d'écriture doit rester affichée.
+        // Avant `save` : une erreur d'écriture doit rester affichée.
+        self.board.update(|s| s.notice = None);
         self.save();
         self.remember();
+        // Le statut en dernier : « connecté » va avec le code et les ports à jour.
+        self.publish();
+        self.board.update(|s| s.status = Status::Connected);
     }
 
     fn refused(&mut self, refusal: Refusal) {
