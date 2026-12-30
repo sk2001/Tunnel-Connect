@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::config;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Lang {
     #[default]
@@ -59,18 +61,8 @@ impl Lang {
     }
 }
 
-/// `%APPDATA%\tunnel-connect\language` sous Windows,
-/// `$XDG_CONFIG_HOME/tunnel-connect/language` (à défaut `~/.config`) sous Linux.
 fn settings_file() -> Option<PathBuf> {
-    let base = if cfg!(windows) {
-        PathBuf::from(std::env::var_os("APPDATA")?)
-    } else {
-        match std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
-            Some(folder) => PathBuf::from(folder),
-            None => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
-        }
-    };
-    Some(base.join("tunnel-connect").join("language"))
+    Some(config::dir()?.join("language"))
 }
 
 /// Problème que l'utilisateur doit comprendre, traduit à l'affichage.
@@ -83,7 +75,8 @@ pub enum Problem {
     HostUnreachable,
     IncomingRefused,
     StreamInterrupted,
-    GameNotListening,
+    NothingListening,
+    Refused,
 }
 
 impl Problem {
@@ -98,8 +91,8 @@ impl Problem {
                 "Aucun serveur relais joignable : vérifie ta connexion Internet",
             ),
             Self::PortBusy => (
-                "Port 4000 is already in use on this PC",
-                "Le port 4000 est déjà utilisé sur ce PC",
+                "A port of the profile is already in use on this PC",
+                "Un port du profil est déjà utilisé sur ce PC",
             ),
             Self::HostSilent => (
                 "The host is not answering: is their tunnel-connect open?",
@@ -111,9 +104,13 @@ impl Problem {
             ),
             Self::IncomingRefused => ("Incoming connection refused", "Connexion entrante refusée"),
             Self::StreamInterrupted => ("Stream interrupted", "Flux interrompu"),
-            Self::GameNotListening => (
-                "The game is not listening on port 4000: has the game been created?",
-                "Le jeu n'écoute pas sur le port 4000 : la partie est-elle créée ?",
+            Self::NothingListening => (
+                "Nothing is listening on this port on the host: is the server running?",
+                "Rien n'écoute sur ce port chez l'hôte : le serveur est-il lancé ?",
+            ),
+            Self::Refused => (
+                "The host of this code refuses this PC",
+                "L'hôte de ce code refuse ce PC",
             ),
         };
         match lang {
@@ -173,108 +170,211 @@ impl From<&anyhow::Error> for Failure {
 /// Textes fixes des deux interfaces.
 pub struct Texts {
     pub tagline: &'static str,
-    pub host_title: &'static str,
-    pub host_hint: &'static str,
+    pub active: &'static str,
+    pub no_tunnel: &'static str,
+    pub profiles: &'static str,
+    pub no_profile: &'static str,
+    pub new_profile: &'static str,
+    pub edit: &'static str,
+    pub delete: &'static str,
+    pub save: &'static str,
+    pub cancel: &'static str,
+    pub confirm_delete: &'static str,
+    pub name: &'static str,
+    pub ports: &'static str,
+    pub ports_hint: &'static str,
+    pub optional_code: &'static str,
     pub host_button: &'static str,
-    pub join_title: &'static str,
-    pub join_hint: &'static str,
-    pub code_placeholder: &'static str,
     pub join_button: &'static str,
-    pub ready_title: &'static str,
-    pub ready_hint: &'static str,
-    pub copy: &'static str,
-    pub copied: &'static str,
-    pub waiting: &'static str,
-    pub one_guest: &'static str,
-    /// Précédé du nombre d'amis.
-    pub many_guests: &'static str,
-    pub in_game_host: &'static str,
-    pub connected: &'static str,
-    pub in_game_join: &'static str,
-    pub address: &'static str,
-    pub preparing: &'static str,
+    pub join_title: &'static str,
+    pub code_placeholder: &'static str,
+    pub machine_name: &'static str,
+    pub role_host: &'static str,
+    pub role_guest: &'static str,
+    pub starting: &'static str,
+    pub ready: &'static str,
     pub connecting: &'static str,
+    pub connected: &'static str,
+    pub reconnecting: &'static str,
+    pub disconnected: &'static str,
+    pub kicked: &'static str,
+    pub banned: &'static str,
+    pub failed: &'static str,
+    pub code: &'static str,
+    pub copy: &'static str,
+    pub share_hint: &'static str,
+    pub change_code: &'static str,
+    pub apply: &'static str,
+    pub renew: &'static str,
+    pub renew_hint: &'static str,
+    pub reconnect: &'static str,
+    pub save_profile: &'static str,
     pub stop: &'static str,
-    pub host_gone: &'static str,
+    pub address: &'static str,
+    pub machines: &'static str,
+    pub no_machine: &'static str,
+    pub machine: &'static str,
+    pub status: &'static str,
+    pub path: &'static str,
+    pub latency: &'static str,
+    pub since: &'static str,
+    pub traffic: &'static str,
+    pub open: &'static str,
+    pub direct: &'static str,
+    pub relay: &'static str,
+    pub kick: &'static str,
+    pub ban: &'static str,
+    pub unban: &'static str,
+    pub banned_list: &'static str,
+    pub ban_question: &'static str,
+    pub ban_renew: &'static str,
+    pub host_banned: &'static str,
     pub cli_usage: &'static str,
-    pub cli_code: &'static str,
     pub cli_stop: &'static str,
-    pub cli_guest_joined: &'static str,
-    pub cli_guest_left: &'static str,
     pub cli_error: &'static str,
 }
 
 const EN: Texts = Texts {
-    tagline: "Play together, no VPN",
-    host_title: "Host",
-    host_hint: "Create a code and send it to your friend.",
-    host_button: "Create a game",
-    join_title: "Join",
-    join_hint: "Paste the code you got from the host.",
-    code_placeholder: "Game code",
+    tagline: "Share your ports, no VPN",
+    active: "Active tunnels",
+    no_tunnel: "No active tunnel.",
+    profiles: "Profiles",
+    no_profile: "No profile yet.",
+    new_profile: "New profile",
+    edit: "Edit",
+    delete: "Delete",
+    save: "Save",
+    cancel: "Cancel",
+    confirm_delete: "Delete this profile and its code?",
+    name: "Name",
+    ports: "Ports, one per line",
+    ports_hint: "4000/tcp\n6112/udp",
+    optional_code: "Host code (only to join)",
+    host_button: "Host",
     join_button: "Connect",
-    ready_title: "Your game is ready",
-    ready_hint: "Send this code to your friend. Do not post it publicly.",
-    copy: "Copy code",
-    copied: "✔ Code copied",
-    waiting: "Waiting for your friend",
-    one_guest: "1 friend connected",
-    many_guests: "friends connected",
-    in_game_host: "In game: Other Multiplayer > TCP/IP Game > Host Game",
-    connected: "Connected to the host",
-    in_game_join: "In game: Other Multiplayer > TCP/IP Game > Join Game",
-    address: "Address to type:",
-    preparing: "Preparing the code...",
-    connecting: "Connecting to the host...",
+    join_title: "Join with a code",
+    code_placeholder: "Code from the host",
+    machine_name: "Name of this PC, shown to hosts",
+    role_host: "Host",
+    role_guest: "Guest",
+    starting: "Preparing the code...",
+    ready: "Ready",
+    connecting: "Connecting...",
+    connected: "Connected",
+    reconnecting: "Retrying...",
+    disconnected: "Disconnected",
+    kicked: "Removed by the host",
+    banned: "Banned by the host",
+    failed: "Failed",
+    code: "Code",
+    copy: "Copy",
+    share_hint: "Do not post this code publicly.",
+    change_code: "Change",
+    apply: "Apply",
+    renew: "New code",
+    renew_hint: "Connected friends stay connected and get the new code.",
+    reconnect: "Reconnect",
+    save_profile: "Save as profile",
     stop: "Stop",
-    host_gone: "Connection with the host closed",
+    address: "Address to connect to:",
+    machines: "Machines",
+    no_machine: "No machine has connected yet.",
+    machine: "Machine",
+    status: "Status",
+    path: "Path",
+    latency: "Latency",
+    since: "For",
+    traffic: "Sent / received",
+    open: "Open",
+    direct: "Direct",
+    relay: "Relay",
+    kick: "KICK",
+    ban: "BAN",
+    unban: "Lift ban",
+    banned_list: "Banned machines",
+    ban_question: "Ban this machine?",
+    ban_renew: "Also change the code (recommended)",
+    host_banned: "banned",
     cli_usage: "\
 Usage:
-  tunnel-connect-cli host             host and get a code
-  tunnel-connect-cli join <code>      join a friend
+  tunnel-connect-cli list                    list the profiles
+  tunnel-connect-cli host <profile>...       host one or more profiles
+  tunnel-connect-cli join <code>...          join one or more friends
 Options:
-  --lang <en|fr>                  choose and remember the language",
-    cli_code: "Send this code to your friend:",
+  --lang <en|fr>                             choose and remember the language",
     cli_stop: "Press Ctrl+C to stop.",
-    cli_guest_joined: "Friend connected.",
-    cli_guest_left: "Friend disconnected.",
     cli_error: "Error:",
 };
 
 const FR: Texts = Texts {
-    tagline: "Jouez ensemble, sans VPN",
-    host_title: "Héberger",
-    host_hint: "Crée un code et envoie-le à ton ami.",
-    host_button: "Créer une partie",
-    join_title: "Rejoindre",
-    join_hint: "Colle le code reçu de l'hôte.",
-    code_placeholder: "Code de la partie",
+    tagline: "Partagez vos ports, sans VPN",
+    active: "Tunnels actifs",
+    no_tunnel: "Aucun tunnel actif.",
+    profiles: "Profils",
+    no_profile: "Aucun profil pour l'instant.",
+    new_profile: "Nouveau profil",
+    edit: "Modifier",
+    delete: "Supprimer",
+    save: "Enregistrer",
+    cancel: "Annuler",
+    confirm_delete: "Supprimer ce profil et son code ?",
+    name: "Nom",
+    ports: "Ports, un par ligne",
+    ports_hint: "4000/tcp\n6112/udp",
+    optional_code: "Code de l'hôte (pour rejoindre seulement)",
+    host_button: "Héberger",
     join_button: "Se connecter",
-    ready_title: "Ta partie est prête",
-    ready_hint: "Envoie ce code à ton ami. Ne le publie pas.",
-    copy: "Copier le code",
-    copied: "✔ Code copié",
-    waiting: "En attente de ton ami",
-    one_guest: "1 ami connecté",
-    many_guests: "amis connectés",
-    in_game_host: "Dans le jeu : Other Multiplayer > TCP/IP Game > Host Game",
-    connected: "Connecté à l'hôte",
-    in_game_join: "Dans le jeu : Other Multiplayer > TCP/IP Game > Join Game",
-    address: "Adresse à saisir :",
-    preparing: "Préparation du code...",
-    connecting: "Connexion à l'hôte...",
+    join_title: "Rejoindre avec un code",
+    code_placeholder: "Code reçu de l'hôte",
+    machine_name: "Nom de ce PC, montré aux hôtes",
+    role_host: "Hôte",
+    role_guest: "Invité",
+    starting: "Préparation du code...",
+    ready: "Prêt",
+    connecting: "Connexion...",
+    connected: "Connecté",
+    reconnecting: "Nouvel essai...",
+    disconnected: "Déconnecté",
+    kicked: "Retiré par l'hôte",
+    banned: "Banni par l'hôte",
+    failed: "Échec",
+    code: "Code",
+    copy: "Copier",
+    share_hint: "Ne publie pas ce code.",
+    change_code: "Modifier",
+    apply: "Valider",
+    renew: "Nouveau code",
+    renew_hint: "Les amis connectés le restent et reçoivent le nouveau code.",
+    reconnect: "Reconnecter",
+    save_profile: "Enregistrer le profil",
     stop: "Arrêter",
-    host_gone: "Connexion avec l'hôte fermée",
+    address: "Adresse à utiliser :",
+    machines: "Machines",
+    no_machine: "Aucune machine ne s'est encore connectée.",
+    machine: "Machine",
+    status: "Statut",
+    path: "Chemin",
+    latency: "Latence",
+    since: "Depuis",
+    traffic: "Envoyé / reçu",
+    open: "Ouvertes",
+    direct: "Direct",
+    relay: "Relais",
+    kick: "KICK",
+    ban: "BAN",
+    unban: "Lever le ban",
+    banned_list: "Machines bannies",
+    ban_question: "Bannir cette machine ?",
+    ban_renew: "Changer aussi le code (recommandé)",
+    host_banned: "banni",
     cli_usage: "\
 Utilisation :
-  tunnel-connect-cli host             héberger et obtenir un code
-  tunnel-connect-cli join <code>      rejoindre un ami
+  tunnel-connect-cli list                    lister les profils
+  tunnel-connect-cli host <profil>...        héberger un ou plusieurs profils
+  tunnel-connect-cli join <code>...          rejoindre un ou plusieurs amis
 Options :
-  --lang <en|fr>                  choisir et retenir la langue",
-    cli_code: "Donne ce code à ton ami :",
+  --lang <en|fr>                             choisir et retenir la langue",
     cli_stop: "Ctrl+C pour arrêter.",
-    cli_guest_joined: "Ami connecté.",
-    cli_guest_left: "Ami déconnecté.",
     cli_error: "Erreur :",
 };
 
@@ -300,7 +400,7 @@ mod tests {
 
         assert_eq!(
             Failure::from(&error).text(Lang::Fr),
-            "Le port 4000 est déjà utilisé sur ce PC (os error 10048)"
+            "Un port du profil est déjà utilisé sur ce PC (os error 10048)"
         );
     }
 }

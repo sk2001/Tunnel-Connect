@@ -1,0 +1,205 @@
+//! La liste des profils et leur édition.
+
+use eframe::egui::{self, RichText, TextEdit, Ui};
+use tunnel_connect::{
+    Manager,
+    i18n::{Failure, Lang, Texts},
+    parse_code,
+    profile::{PortSpec, Profile},
+};
+
+use super::theme;
+
+#[derive(Default)]
+pub struct State {
+    editor: Option<Editor>,
+    /// Profil dont la suppression attend une confirmation.
+    deleting: Option<String>,
+}
+
+#[derive(Default)]
+struct Editor {
+    /// Vide pour un nouveau profil.
+    id: Option<String>,
+    name: String,
+    ports: String,
+    code: String,
+}
+
+impl Editor {
+    fn profile(&self) -> anyhow::Result<Profile> {
+        let ports = self
+            .ports
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(str::parse::<PortSpec>)
+            .collect::<anyhow::Result<_>>()?;
+        let code = self.code.trim();
+        if !code.is_empty() {
+            parse_code(code)?;
+        }
+        let profile = Profile {
+            name: self.name.trim().to_owned(),
+            ports,
+            code: (!code.is_empty()).then(|| code.to_owned()),
+        };
+        profile.validate()?;
+        Ok(profile)
+    }
+}
+
+impl State {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        lang: Lang,
+        manager: &mut Manager,
+        notice: &mut Option<Failure>,
+    ) {
+        let t = lang.texts();
+        theme::title(ui, "📋", t.profiles);
+        // Relus à chaque dessin : les fichiers peuvent être modifiés à la main.
+        let profiles = manager.store().profiles();
+        if profiles.is_empty() {
+            theme::hint(ui, t.no_profile);
+        }
+        for (id, profile) in profiles {
+            ui.add_space(8.0);
+            ui.push_id(&id, |ui| {
+                theme::card(ui, |ui| match &profile {
+                    Ok(profile) => self.profile(ui, t, manager, notice, &id, profile),
+                    Err(error) => theme::notice(ui, &Failure::from(error).text(lang)),
+                });
+            });
+        }
+        ui.add_space(8.0);
+        if self.editor.is_some() {
+            theme::card(ui, |ui| self.edit(ui, lang, manager, notice));
+        } else if ui.button(t.new_profile).clicked() {
+            self.editor = Some(Editor::default());
+        }
+        self.confirm_delete(ui, t, manager, notice);
+    }
+
+    fn profile(
+        &mut self,
+        ui: &mut Ui,
+        t: &Texts,
+        manager: &mut Manager,
+        notice: &mut Option<Failure>,
+        id: &str,
+        profile: &Profile,
+    ) {
+        ui.label(RichText::new(&profile.name).strong());
+        let ports: Vec<_> = profile.ports.iter().map(ToString::to_string).collect();
+        theme::hint(ui, &ports.join("   "));
+        ui.horizontal(|ui| {
+            let hosted = manager.is_hosted(id);
+            if ui
+                .add_enabled(!hosted, egui::Button::new(t.host_button))
+                .clicked()
+            {
+                *notice = manager.host(id).err().map(|e| Failure::from(&e));
+            }
+            if let Some(code) = &profile.code
+                && ui.button(t.join_button).clicked()
+            {
+                match parse_code(code) {
+                    Ok(code) => {
+                        manager.join(code, Some(id.to_owned()));
+                        *notice = None;
+                    }
+                    Err(error) => *notice = Some(Failure::from(&error)),
+                }
+            }
+            if ui.button(t.edit).clicked() {
+                self.editor = Some(Editor {
+                    id: Some(id.to_owned()),
+                    name: profile.name.clone(),
+                    ports: ports.join("\n"),
+                    code: profile.code.clone().unwrap_or_default(),
+                });
+            }
+            if ui
+                .add_enabled(!hosted, egui::Button::new(t.delete))
+                .clicked()
+            {
+                self.deleting = Some(id.to_owned());
+            }
+        });
+    }
+
+    fn edit(
+        &mut self,
+        ui: &mut Ui,
+        lang: Lang,
+        manager: &mut Manager,
+        notice: &mut Option<Failure>,
+    ) {
+        let t = lang.texts();
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        theme::hint(ui, t.name);
+        ui.add(theme::field(&mut editor.name, t.name));
+        theme::hint(ui, t.ports);
+        ui.add(
+            TextEdit::multiline(&mut editor.ports)
+                .hint_text(t.ports_hint)
+                .desired_rows(3)
+                .desired_width(f32::INFINITY),
+        );
+        theme::hint(ui, t.optional_code);
+        ui.add(theme::field(&mut editor.code, t.code_placeholder));
+        let profile = editor.profile();
+        if let Err(error) = &profile {
+            theme::hint(ui, &Failure::from(error).text(lang));
+        }
+        let (mut save, mut cancel) = (false, false);
+        ui.horizontal(|ui| {
+            save = ui
+                .add_enabled(profile.is_ok(), egui::Button::new(t.save))
+                .clicked();
+            cancel = ui.button(t.cancel).clicked();
+        });
+        if save && let Ok(profile) = profile {
+            let store = manager.store();
+            let result = match &editor.id {
+                Some(id) => store.save(id, &profile),
+                None => store.create(&profile).map(drop),
+            };
+            *notice = result.err().map(|e| Failure::from(&e));
+            if notice.is_none() {
+                self.editor = None;
+            }
+        }
+        if cancel {
+            self.editor = None;
+        }
+    }
+
+    fn confirm_delete(
+        &mut self,
+        ui: &mut Ui,
+        t: &Texts,
+        manager: &mut Manager,
+        notice: &mut Option<Failure>,
+    ) {
+        let Some(id) = &self.deleting else { return };
+        let (mut confirmed, mut cancelled) = (false, false);
+        let modal = egui::Modal::new(egui::Id::unique("delete")).show(ui.ctx(), |ui| {
+            ui.label(RichText::new(t.confirm_delete).strong());
+            ui.label(id.as_str());
+            ui.horizontal(|ui| {
+                confirmed = ui.button(t.delete).clicked();
+                cancelled = ui.button(t.cancel).clicked();
+            });
+        });
+        if confirmed && let Err(error) = manager.store().delete(id) {
+            *notice = Some(Failure::from(&anyhow::Error::from(error)));
+        }
+        if confirmed || cancelled || modal.should_close() {
+            self.deleting = None;
+        }
+    }
+}

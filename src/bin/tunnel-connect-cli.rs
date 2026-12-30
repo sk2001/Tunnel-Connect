@@ -1,18 +1,20 @@
 //! Version console de tunnel-connect.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, bail};
-use iroh::EndpointId;
+use tokio::{runtime::Handle, time::interval};
 use tunnel_connect::{
-    Event, Notify,
+    Manager, Network, PeerStatus, Role, Snapshot, Status,
     i18n::{Failure, Lang},
-    session::{self, parse_code},
+    parse_code,
+    profile::Store,
 };
 
 enum Mode {
-    Host,
-    Join(EndpointId),
+    List,
+    Host(Vec<String>),
+    Join(Vec<String>),
 }
 
 #[tokio::main]
@@ -31,11 +33,9 @@ async fn run(lang: &mut Lang) -> Result<()> {
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "host" => mode = Some(Mode::Host),
-            "join" => {
-                let code = args.next().context("join <code>")?;
-                mode = Some(Mode::Join(parse_code(&code)?));
-            }
+            "list" if mode.is_none() => mode = Some(Mode::List),
+            "host" if mode.is_none() => mode = Some(Mode::Host(Vec::new())),
+            "join" if mode.is_none() => mode = Some(Mode::Join(Vec::new())),
             "--lang" => {
                 *lang = args
                     .next()
@@ -48,33 +48,108 @@ async fn run(lang: &mut Lang) -> Result<()> {
                 println!("{}", lang.texts().cli_usage);
                 return Ok(());
             }
-            other => bail!("{other}\n{}", lang.texts().cli_usage),
+            other => match &mut mode {
+                Some(Mode::Host(values) | Mode::Join(values)) => values.push(other.to_owned()),
+                _ => bail!("{other}\n{}", lang.texts().cli_usage),
+            },
         }
     }
 
-    let chosen = *lang;
-    let notify: Notify = Arc::new(move |event| print(chosen, event));
-    let stop = tokio::signal::ctrl_c();
-    match mode.context(chosen.texts().cli_usage)? {
-        Mode::Host => session::host(notify, stop).await,
-        Mode::Join(code) => session::join(code, notify, stop).await,
+    let store = Store::open()?;
+    let mut manager = Manager::new(
+        Handle::current(),
+        store.clone(),
+        Network::Public,
+        Arc::new(|| {}),
+    );
+    match mode.context(lang.texts().cli_usage)? {
+        Mode::List => {
+            for (id, profile) in store.profiles() {
+                match profile {
+                    Ok(profile) => {
+                        let ports: Vec<_> = profile.ports.iter().map(ToString::to_string).collect();
+                        println!("{id}: {} ({})", profile.name, ports.join(", "));
+                    }
+                    Err(error) => eprintln!("{}", Failure::from(&error).text(*lang)),
+                }
+            }
+            return Ok(());
+        }
+        Mode::Host(names) if !names.is_empty() => {
+            let profiles = store.profiles();
+            for name in names {
+                // Le nom du profil ou celui de son fichier.
+                let found = profiles.iter().find(|(id, profile)| {
+                    *id == name || profile.as_ref().is_ok_and(|p| p.name == name)
+                });
+                let (id, _) = found.with_context(|| format!("unknown profile: {name}"))?;
+                manager.host(id)?;
+            }
+        }
+        Mode::Join(codes) if !codes.is_empty() => {
+            for code in codes {
+                manager.join(parse_code(&code)?, None);
+            }
+        }
+        _ => bail!(lang.texts().cli_usage),
     }
+
+    println!("{}", lang.texts().cli_stop);
+    let mut shown = HashMap::new();
+    let mut ticker = interval(Duration::from_millis(500));
+    let stop = tokio::signal::ctrl_c();
+    tokio::pin!(stop);
+    loop {
+        tokio::select! {
+            _ = &mut stop => break,
+            _ = ticker.tick() => {}
+        }
+        for (number, snapshot) in manager.snapshots() {
+            let text = describe(*lang, &snapshot);
+            if shown.get(&number) != Some(&text) {
+                println!("\n{text}");
+                shown.insert(number, text);
+            }
+        }
+    }
+    Manager::shutdown(manager).await;
+    Ok(())
 }
 
-fn print(lang: Lang, event: Event) {
+/// Ce qui vaut la peine d'être réaffiché quand il change.
+fn describe(lang: Lang, snapshot: &Snapshot) -> String {
     let t = lang.texts();
-    match event {
-        Event::Ready(code) => println!(
-            "\n{}\n\n  {code}\n\n{}\n{}\n",
-            t.cli_code, t.in_game_host, t.cli_stop
-        ),
-        Event::Connected => println!(
-            "{}\n{}\n{} 127.0.0.1\n{}\n",
-            t.connected, t.in_game_join, t.address, t.cli_stop
-        ),
-        Event::GuestJoined => println!("{}", t.cli_guest_joined),
-        Event::GuestLeft => println!("{}", t.cli_guest_left),
-        Event::HostGone(reason) => println!("{}: {reason}", t.host_gone),
-        Event::Warning(failure) => eprintln!("{}", failure.text(lang)),
+    let status = match snapshot.status {
+        Status::Starting => t.starting,
+        Status::Ready => t.ready,
+        Status::Connecting => t.connecting,
+        Status::Connected => t.connected,
+        Status::Reconnecting => t.reconnecting,
+        Status::Kicked => t.kicked,
+        Status::Banned => t.banned,
+        Status::Failed => t.failed,
+    };
+    let mut text = format!("[{}] {status}", snapshot.title);
+    if snapshot.role == Role::Host
+        && let Some(code) = &snapshot.code
+    {
+        text += &format!("\n  {}: {code}", t.code);
     }
+    if let Some(address) = snapshot.address {
+        let ports: Vec<_> = snapshot.ports.iter().map(ToString::to_string).collect();
+        text += &format!("\n  {} {address} ({})", t.address, ports.join(", "));
+    }
+    for peer in &snapshot.peers {
+        let status = match peer.status {
+            PeerStatus::Connected => t.connected,
+            PeerStatus::Disconnected => t.disconnected,
+            PeerStatus::Kicked => t.kicked,
+            PeerStatus::Banned => t.host_banned,
+        };
+        text += &format!("\n  {}: {status}", peer.name);
+    }
+    if let Some(notice) = &snapshot.notice {
+        text += &format!("\n  {}", notice.text(lang));
+    }
+    text
 }

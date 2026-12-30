@@ -1,26 +1,26 @@
 # Tunnel-Connect
 
-Play Diablo II: Lord of Destruction (1.14d) "TCP/IP" games remotely, without a VPN.
-The `tunnel-connect` window relays port 4000 between two PCs over an encrypted peer-to-peer
-connection ([iroh](https://github.com/n0-computer/iroh)).
+Share TCP and UDP ports between PCs, without a VPN. A host shares the ports of a profile,
+friends join with a code, and their programs connect to a local address as if the server
+were on their own PC. The traffic goes through an encrypted peer-to-peer connection
+([iroh](https://github.com/n0-computer/iroh)).
 
 ## Download
 
 The [releases](https://github.com/sk2001/Tunnel-Connect/releases) contain one archive for
 Windows (`.zip`) and one for Linux (`.tar.gz`), both x86_64. The executables are not
-signed.
+signed. On Linux, the window needs an X11 or Wayland session with `libxkbcommon-x11`.
 
-On Linux, Diablo II runs under Wine and tunnel-connect runs natively. It needs an X11 or
-Wayland session with `libxkbcommon-x11`. This combination has not been tried.
+Version 2 cannot connect to version 1: the host and every guest must update together.
 
 To publish a version, push a tag:
 
 ```powershell
-git tag v1.0.1
+git tag v2.0.0
 ```
 
 ```powershell
-git push origin v1.0.1
+git push origin v2.0.0
 ```
 
 ## Build
@@ -40,45 +40,91 @@ cargo test
 cargo build --release
 ```
 
-On Windows, the window is `target\release\tunnel-connect.exe`: your friend only needs that
+On Windows, the window is `target\release\tunnel-connect.exe`: your friends only need that
 file.
 
-## Play
+## Profiles
+
+A profile is a name and a list of ports. You can edit it in the window, or as a YAML file:
+
+```yaml
+name: My server
+ports:
+  - 25565/tcp
+  - 19132/udp
+```
+
+Each port needs its protocol, `/tcp` or `/udp`: there is no default. A port used with both
+protocols takes two lines. A profile saved to join a host also has a `code:` line.
+
+The files are in `%APPDATA%\tunnel-connect\profiles` on Windows, and in
+`~/.config/tunnel-connect/profiles` (or under `$XDG_CONFIG_HOME`) on Linux. Changes to a
+hosted profile apply the next time you host it.
+
+## Use
 
 **Host**
 
-1. Start `tunnel-connect`, click "Create a game", then "Copy code" and send it to your friend.
-2. In game: Other Multiplayer > TCP/IP Game > Host Game.
+1. Start the program or server you want to share.
+2. In Tunnel-Connect, create a profile with its ports and click "Host".
+3. Click "Copy" next to the code and send it to your friends.
 
 **Guest**
 
-1. Start `tunnel-connect`, paste the code and click "Connect".
-2. In game: Other Multiplayer > TCP/IP Game > Join Game, address `127.0.0.1`.
+1. Start Tunnel-Connect, paste the code under "Join with a code" and click "Connect".
+2. In your program, connect to the address shown, usually `127.0.0.1`. If a port is
+   already used on your PC, another address such as `127.0.0.2` is chosen.
+3. "Save as profile" keeps the code and the ports for next time.
 
-Start the game yourself. If it opens on Battle.net, go back to the main menu. Keep the
-`tunnel-connect` window open while you play.
+Several tunnels can be active at the same time, hosted or joined. Keep the window open
+while you use them.
 
-## Language
+## Codes
 
-English is the default. The `EN` / `FR` selector at the top of the window changes the
-language. The choice is saved in `%APPDATA%\tunnel-connect\language` on Windows, and in
-`~/.config/tunnel-connect/language` (or under `$XDG_CONFIG_HOME`) on Linux. The console
-version uses the same setting and accepts `--lang en` or `--lang fr`.
+A hosted profile keeps the same code from one time to the next. "New code" replaces it:
+connected friends stay connected and receive the new code. A friend who was away receives
+it on their next attempt with the old code, if you are hosting the profile and less than
+30 days have passed. A guest can also change the code of a tunnel with "Change".
+
+## Machines
+
+The host sees each machine with its status, path (direct or relay), latency and traffic.
+
+- **KICK** closes its connection. It can connect again.
+- **BAN** closes its connection and refuses the next ones until you lift the ban. A banned
+  person can delete their identity and come back as a new machine, so also change the code.
+
+The PC name is chosen by the guest: only the identifier tells machines apart.
 
 ## Console
 
-`tunnel-connect-cli` does the same without a window:
+`tunnel-connect-cli` hosts and joins without a window. Kick, ban and code changes are only
+in the window.
 
 ```powershell
-.\target\release\tunnel-connect-cli.exe host
+.\target\release\tunnel-connect-cli.exe list
+```
+
+```powershell
+.\target\release\tunnel-connect-cli.exe host "My server"
 ```
 
 ```powershell
 .\target\release\tunnel-connect-cli.exe join <code>
 ```
 
-## Limitations
+## Language
 
+English is the default. The `EN` / `FR` selector at the top of the window changes the
+language. The console version uses the same setting and accepts `--lang en` or `--lang fr`.
+
+## Security and limitations
+
+- Anyone who has the code can connect to the ports of the profile while you host it.
+- Only the ports of the profile are reachable, on the host's own PC.
+- The settings folder contains private keys (`hosts`, `identity.key`): do not share them.
+  The files in `profiles` can be shared, but a `code:` line gives access to its host.
 - Peers find each other through the public iroh servers (n0 project). If a direct
   connection fails, the encrypted traffic also goes through their relays.
-- Anyone who has the code can connect while the host's session is open.
+- LAN discovery by broadcast is not relayed.
+- Do not run two copies of Tunnel-Connect at the same time: they share the same identity.

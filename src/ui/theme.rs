@@ -8,7 +8,6 @@ use tunnel_connect::i18n::Lang;
 
 const BACKGROUND: Color32 = Color32::from_rgb(0x0f, 0x17, 0x2a);
 const CARD: Color32 = Color32::from_rgb(0x1e, 0x29, 0x3b);
-const BORDER: Color32 = Color32::from_rgb(0x33, 0x41, 0x55);
 const TEXT: Color32 = Color32::from_rgb(0xf1, 0xf5, 0xf9);
 const MUTED: Color32 = Color32::from_rgb(0x94, 0xa3, 0xb8);
 const ACCENT: Color32 = Color32::from_rgb(0x38, 0xbd, 0xf8);
@@ -53,7 +52,7 @@ pub fn header(ui: &mut Ui, lang: &mut Lang) -> bool {
         ui.painter().text(
             badge.center(),
             egui::Align2::CENTER_CENTER,
-            "D2",
+            "TC",
             egui::FontId::proportional(17.0),
             ON_ACCENT,
         );
@@ -113,19 +112,6 @@ pub fn status(ui: &mut Ui, color: Color32, text: &str) {
     });
 }
 
-/// Valeur à recopier (code ou adresse).
-pub fn code_box(ui: &mut Ui, value: &str) {
-    Frame::new()
-        .fill(BACKGROUND)
-        .corner_radius(RADIUS)
-        .inner_margin(Margin::same(10))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let text = RichText::new(value).monospace().color(ACCENT);
-            ui.add(egui::Label::new(text).wrap());
-        });
-}
-
 pub fn notice(ui: &mut Ui, text: &str) {
     Frame::new()
         .stroke(Stroke::new(1.0, WAITING))
@@ -147,13 +133,6 @@ pub fn field<'a>(value: &'a mut String, hint: &'a str) -> TextEdit<'a> {
 /// Bouton principal, plein.
 pub fn primary(text: &str) -> Button<'_> {
     wide(Button::new(RichText::new(text).strong().color(ON_ACCENT))).fill(ACCENT)
-}
-
-/// Bouton secondaire, à contour.
-pub fn secondary(text: &str) -> Button<'_> {
-    wide(Button::new(RichText::new(text).color(ACCENT)))
-        .fill(Color32::TRANSPARENT)
-        .stroke(Stroke::new(1.0, BORDER))
 }
 
 fn wide(button: Button<'_>) -> Button<'_> {

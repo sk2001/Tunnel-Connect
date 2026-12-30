@@ -1,13 +1,14 @@
 [package]
 name = "tunnel-connect"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.95"
-description = "Tunnel pair à pair pour jouer à Diablo II en TCP/IP sans VPN"
+description = "Tunnels TCP et UDP pair à pair, sans VPN"
 publish = false
 
 [dependencies]
 anyhow = "1"
+bytes = "1.12.2"
 # OpenGL (glow) au lieu de wgpu : bien moins de code à compiler.
 eframe = { version = "0.38.1", default-features = false, features = [
     "accesskit",
@@ -19,6 +20,9 @@ eframe = { version = "0.38.1", default-features = false, features = [
     "x11",
 ] }
 iroh = "1.7"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_yaml_ng = "0.10.0"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 
 # Réglages par défaut de winit sous Linux (dont les décorations Wayland),
