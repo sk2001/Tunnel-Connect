@@ -14,7 +14,15 @@ use tunnel_connect::{
     parse_code,
 };
 
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Tab {
+    #[default]
+    Tunnels,
+    Profiles,
+}
+
 pub struct App {
+    tab: Tab,
     runtime: Runtime,
     /// Retiré à la fermeture de la fenêtre.
     manager: Option<Manager>,
@@ -29,7 +37,14 @@ pub struct App {
 impl App {
     pub fn new(runtime: Runtime, manager: Manager) -> Self {
         let machine_name = manager.store().machine_name();
+        // Sans tunnel au démarrage, les profils sont le point de départ.
+        let tab = if manager.store().profiles().is_empty() {
+            Tab::Tunnels
+        } else {
+            Tab::Profiles
+        };
         Self {
+            tab,
             runtime,
             manager: Some(manager),
             lang: Lang::load(),
@@ -98,18 +113,37 @@ impl eframe::App for App {
                             theme::notice(ui, &notice.text(self.lang));
                             ui.add_space(12.0);
                         }
-                        self.dashboard.show(ui, self.lang, manager);
-                        ui.add_space(18.0);
-                        self.profiles.show(ui, self.lang, manager, &mut self.notice);
-                        ui.add_space(18.0);
-                        join_card(
-                            ui,
-                            self.lang,
-                            manager,
-                            &mut self.code_input,
-                            &mut self.machine_name,
-                            &mut self.notice,
-                        );
+                        let t = self.lang.texts();
+                        let count = manager.snapshots().len();
+                        ui.horizontal(|ui| {
+                            let tunnels = format!("📡  {} ({count})", t.active);
+                            theme::tab(ui, &mut self.tab, Tab::Tunnels, &tunnels);
+                            let profiles = format!("📋  {}", t.profiles);
+                            theme::tab(ui, &mut self.tab, Tab::Profiles, &profiles);
+                        });
+                        ui.separator();
+                        ui.add_space(8.0);
+                        match self.tab {
+                            Tab::Tunnels => {
+                                self.dashboard.show(ui, self.lang, manager);
+                                ui.add_space(18.0);
+                                join_card(
+                                    ui,
+                                    self.lang,
+                                    manager,
+                                    &mut self.code_input,
+                                    &mut self.machine_name,
+                                    &mut self.notice,
+                                );
+                            }
+                            Tab::Profiles => {
+                                self.profiles.show(ui, self.lang, manager, &mut self.notice);
+                                // Un tunnel vient d'être lancé : on le montre.
+                                if manager.snapshots().len() > count {
+                                    self.tab = Tab::Tunnels;
+                                }
+                            }
+                        }
                     });
                 });
             });

@@ -33,7 +33,6 @@ struct Ban {
 impl State {
     pub fn show(&mut self, ui: &mut Ui, lang: Lang, manager: &mut Manager) {
         let t = lang.texts();
-        theme::title(ui, "📡", t.active);
         let snapshots = manager.snapshots();
         if snapshots.is_empty() {
             theme::hint(ui, t.no_tunnel);

@@ -67,6 +67,10 @@ pub fn header(ui: &mut Ui, lang: &mut Lang) -> bool {
     *lang != before
 }
 
+pub fn tab<T: PartialEq>(ui: &mut Ui, current: &mut T, value: T, text: &str) {
+    ui.selectable_value(current, value, RichText::new(text).size(16.0).strong());
+}
+
 pub fn card(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     Frame::new()
         .fill(CARD)

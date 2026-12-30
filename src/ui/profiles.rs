@@ -57,7 +57,6 @@ impl State {
         notice: &mut Option<Failure>,
     ) {
         let t = lang.texts();
-        theme::title(ui, "📋", t.profiles);
         // Relus à chaque dessin : les fichiers peuvent être modifiés à la main.
         let profiles = manager.store().profiles();
         if profiles.is_empty() {
