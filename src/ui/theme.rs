@@ -103,15 +103,6 @@ pub fn hint(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).size(12.5).color(MUTED));
 }
 
-/// Pastille de couleur suivie d'un libellé.
-pub fn status(ui: &mut Ui, color: Color32, text: &str) {
-    ui.horizontal(|ui| {
-        let (dot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
-        ui.painter().circle_filled(dot.center(), 5.0, color);
-        ui.label(RichText::new(text).strong());
-    });
-}
-
 pub fn notice(ui: &mut Ui, text: &str) {
     Frame::new()
         .stroke(Stroke::new(1.0, WAITING))

@@ -2,6 +2,7 @@
 
 use std::{
     collections::HashMap,
+    future::IntoFuture,
     net::{Ipv4Addr, SocketAddr},
     sync::{
         Arc,
@@ -238,6 +239,8 @@ impl Host {
             return Ok(());
         }
 
+        // Une machine est entrée : un ancien avertissement n'a plus d'intérêt.
+        self.board.update(|s| s.notice = None);
         if !self.state.known.contains(&id) {
             self.state.known.push(id.clone());
             self.save()?;
@@ -393,8 +396,13 @@ async fn accept(endpoint: Endpoint, events: mpsc::UnboundedSender<Event>) {
     while let Some(incoming) = endpoint.accept().await {
         let (events, code) = (events.clone(), code.clone());
         tokio::spawn(async move {
+            // Une négociation qui échoue avant d'identifier l'appelant vient
+            // d'un paquet abîmé ou égaré : il n'y a rien à signaler.
+            let Ok(Ok(connection)) = timeout(Duration::from_secs(10), incoming.into_future()).await
+            else {
+                return;
+            };
             let presented = timeout(Duration::from_secs(10), async {
-                let connection = incoming.await?;
                 let (send, mut recv) = connection.accept_bi().await?;
                 let Message::Hello { name } = protocol::receive(&mut recv).await? else {
                     bail!("unexpected message");

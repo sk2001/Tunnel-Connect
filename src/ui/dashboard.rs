@@ -1,8 +1,11 @@
 //! Les tunnels actifs.
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
-use eframe::egui::{self, Grid, RichText, Ui};
+use eframe::egui::{self, Align, Grid, Layout, RichText, Ui};
 use tunnel_connect::{
     Command, Manager, Path, Peer, PeerStatus, Role, Snapshot, Status, Traffic,
     i18n::{Failure, Lang, Texts},
@@ -13,6 +16,8 @@ use super::theme;
 
 #[derive(Default)]
 pub struct State {
+    /// Tunnels dont le détail est affiché.
+    expanded: HashSet<u64>,
     /// Codes en cours de modification, par tunnel.
     editing: HashMap<u64, String>,
     ban: Option<Ban>,
@@ -36,10 +41,51 @@ impl State {
         for (number, snapshot) in snapshots {
             ui.add_space(8.0);
             ui.push_id(number, |ui| {
-                theme::card(ui, |ui| self.tunnel(ui, lang, manager, number, &snapshot));
+                theme::card(ui, |ui| {
+                    self.header(ui, t, number, &snapshot);
+                    if self.expanded.contains(&number) {
+                        ui.separator();
+                        self.tunnel(ui, lang, manager, number, &snapshot);
+                    }
+                });
             });
         }
         self.confirm_ban(ui, t, manager);
+    }
+
+    /// La ligne de la liste : le nom à gauche, l'état tout à droite.
+    fn header(&mut self, ui: &mut Ui, t: &Texts, number: u64, snapshot: &Snapshot) {
+        let role = match snapshot.role {
+            Role::Host => t.role_host,
+            Role::Guest => t.role_guest,
+        };
+        ui.horizontal(|ui| {
+            let open = self.expanded.contains(&number);
+            let arrow = if open { "▼" } else { "▶" };
+            let name = format!("{arrow}  {} — {role}", snapshot.title);
+            let name = RichText::new(name).size(16.0).strong();
+            if ui.selectable_label(false, name).clicked() && !self.expanded.remove(&number) {
+                self.expanded.insert(number);
+            }
+            // Un avertissement reste signalé quand le détail est replié.
+            if let Some(notice) = &snapshot.notice {
+                ui.colored_label(theme::WAITING, "⚠")
+                    .on_hover_text(notice.text(Lang::load()));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let (color, status) = status(t, snapshot.status);
+                ui.label(RichText::new(status).strong().color(color));
+                if snapshot.role == Role::Host {
+                    let connected = snapshot
+                        .peers
+                        .iter()
+                        .filter(|peer| peer.status == PeerStatus::Connected)
+                        .count();
+                    ui.label(format!("({connected}/{})", snapshot.peers.len()))
+                        .on_hover_text(t.count_hint);
+                }
+            });
+        });
     }
 
     fn tunnel(
@@ -51,13 +97,6 @@ impl State {
         snapshot: &Snapshot,
     ) {
         let t = lang.texts();
-        let role = match snapshot.role {
-            Role::Host => t.role_host,
-            Role::Guest => t.role_guest,
-        };
-        theme::title(ui, "•", &format!("{} — {role}", snapshot.title));
-        let (color, status) = status(t, snapshot.status);
-        theme::status(ui, color, status);
         if !snapshot.ports.is_empty() {
             let ports: Vec<_> = snapshot.ports.iter().map(ToString::to_string).collect();
             theme::hint(ui, &ports.join("   "));
@@ -121,6 +160,7 @@ impl State {
             }
             if ui.button(t.stop).clicked() {
                 self.editing.remove(&number);
+                self.expanded.remove(&number);
                 manager.command(number, Command::Stop);
             }
         });
