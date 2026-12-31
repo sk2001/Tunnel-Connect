@@ -233,6 +233,12 @@ connection that requires a token kept in the settings folder.
 .\tunnel-connect-cli.exe log "My server"
 ```
 
+## Native library
+
+To use the tunnels inside another application (C, C++, C#, Python…), see
+[ffi/README.md](ffi/README.md). Each release has a separate library archive for Windows and
+for Linux.
+
 ## Language
 
 English is the default. The `EN` / `FR` selector at the top of the window changes the

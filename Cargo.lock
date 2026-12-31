@@ -5439,6 +5439,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tunnel-connect-ffi"
+version = "2.1.2"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tunnel-connect",
+]
+
+[[package]]
 name = "type-map"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

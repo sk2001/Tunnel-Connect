@@ -5,7 +5,11 @@ fn main() -> std::io::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/tunnel-connect.ico");
     // La cible compte, pas la machine qui compile.
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+    // Sans la fenêtre, ces ressources finiraient dans l'application qui intègre
+    // la bibliothèque.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var_os("CARGO_FEATURE_GUI").is_some()
+    {
         // Ce que Windows affiche : propriétés du fichier, gestionnaire des tâches.
         winresource::WindowsResource::new()
             .set_icon("assets/tunnel-connect.ico")

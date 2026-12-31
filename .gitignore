@@ -1,1 +1,5 @@
 /target
+# Sorties des exemples de la bibliothèque native.
+/ffi/examples/**/bin/
+/ffi/examples/**/obj/
+tc-data/

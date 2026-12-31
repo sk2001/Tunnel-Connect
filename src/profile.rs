@@ -290,6 +290,24 @@ impl Store {
             .collect()
     }
 
+    /// L'identifiant d'un profil désigné par son nom ou par son fichier. Un
+    /// profil client peut porter le même nom : le profil hôte passe devant.
+    pub fn find(&self, name: &str) -> Option<String> {
+        let profiles = self.profiles();
+        let wanted = |(id, profile): &&(String, Result<Profile>)| {
+            id == name || profile.as_ref().is_ok_and(|p| p.name == name)
+        };
+        let hostable = |(_, profile): &&(String, Result<Profile>)| {
+            profile.as_ref().is_ok_and(|p| p.code.is_none())
+        };
+        profiles
+            .iter()
+            .filter(wanted)
+            .find(hostable)
+            .or_else(|| profiles.iter().find(wanted))
+            .map(|(id, _)| id.clone())
+    }
+
     pub fn load(&self, id: &str) -> Result<Profile> {
         let path = self.profile_path(id);
         let text = fs::read_to_string(&path).with_context(|| path.display().to_string())?;

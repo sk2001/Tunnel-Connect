@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Required by LibraryImport. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Where the library was built; in a release archive, its root. -->
+    <NativeDir Condition="'$(NativeDir)' == ''">../../../target/release</NativeDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- A wildcard skips the file of the other system. -->
+    <None Include="$(NativeDir)/*tunnel_connect_ffi.dll;$(NativeDir)/*tunnel_connect_ffi.so"
+          CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

@@ -12,7 +12,7 @@ use tunnel_connect::{
     control::{self, Reply, Request},
     i18n::{Failure, Lang},
     parse_code,
-    profile::{Profile, Store},
+    profile::Store,
 };
 
 enum Mode {
@@ -142,11 +142,11 @@ async fn run(lang: &mut Lang) -> Result<()> {
             return Ok(());
         }
         Mode::Host(names) if !names.is_empty() => {
-            let profiles = store.profiles();
             for name in names {
-                let id = find_profile(&profiles, &name)
+                let id = store
+                    .find(&name)
                     .with_context(|| format!("unknown profile: {name}"))?;
-                manager.host(id)?;
+                manager.host(&id)?;
             }
         }
         Mode::Join(codes) if !codes.is_empty() => {
@@ -288,23 +288,6 @@ fn matches(wanted: &str, id: &str, name: &str) -> bool {
     name.eq_ignore_ascii_case(wanted) || (wanted.len() >= 4 && id.starts_with(wanted))
 }
 
-/// Le nom du profil ou celui de son fichier. Un profil client peut porter le
-/// même nom : le profil hôte passe devant.
-fn find_profile<'a>(profiles: &'a [(String, Result<Profile>)], name: &str) -> Option<&'a str> {
-    let wanted = |(id, profile): &&(String, Result<Profile>)| {
-        id == name || profile.as_ref().is_ok_and(|p| p.name == name)
-    };
-    let hostable = |(_, profile): &&(String, Result<Profile>)| {
-        profile.as_ref().is_ok_and(|p| p.code.is_none())
-    };
-    profiles
-        .iter()
-        .filter(wanted)
-        .find(hostable)
-        .or_else(|| profiles.iter().find(wanted))
-        .map(|(id, _)| id.as_str())
-}
-
 fn done(text: &str) -> Reply {
     Reply {
         ok: true,
@@ -350,7 +333,7 @@ fn status(lang: Lang, manager: &Manager) -> Reply {
 /// Sans nom, le seul profil hébergé.
 fn new_code(lang: Lang, manager: &mut Manager, name: &str) -> Reply {
     let t = lang.texts();
-    let id = find_profile(&manager.store().profiles(), name).map(str::to_owned);
+    let id = manager.store().find(name);
     let hosted: Vec<u64> = manager
         .snapshots()
         .iter()
