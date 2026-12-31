@@ -25,7 +25,8 @@ cargo build --release -p tunnel-connect-ffi
 
 1. `tc_open` with a folder of your own. Do not use the folder of the Tunnel-Connect
    application: only one instance at a time can use a folder.
-2. `tc_save_profile` then `tc_host`, or `tc_join` with a code.
+2. `tc_save_profile` then `tc_host`, or `tc_join` with a code. To use
+   [your own relay](../README.md#your-own-relay), call `tc_set_relay` before.
 3. Ask for the state regularly, for example every second: there are no callbacks.
 4. `tc_close` before your application exits.
 

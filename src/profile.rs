@@ -197,13 +197,16 @@ fn decode(text: &str) -> Result<SecretKey> {
 }
 
 /// Les options de l'application.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// Prévenir quand une machine se connecte.
     pub notify: bool,
     /// Chercher une nouvelle version à l'ouverture.
     pub check_updates: bool,
+    /// Adresse de votre serveur relais ; sans elle, les relais publics d'iroh.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
 }
 
 impl Default for Settings {
@@ -211,6 +214,7 @@ impl Default for Settings {
         Self {
             notify: true,
             check_updates: true,
+            relay: None,
         }
     }
 }
@@ -252,6 +256,17 @@ impl Store {
         let yaml = serde_yaml_ng::to_string(&settings)?;
         config::write(&self.root.join("settings.yaml"), yaml.as_bytes())?;
         Ok(())
+    }
+
+    /// Choisit le serveur relais ; vide pour revenir aux relais publics.
+    pub fn set_relay(&self, url: &str) -> Result<()> {
+        let url = url.trim();
+        let mut settings = self.settings();
+        settings.relay = match url {
+            "" => None,
+            url => Some(crate::tunnel::parse_relay(url)?.to_string()),
+        };
+        self.save_settings(settings)
     }
 
     pub fn profiles_dir(&self) -> PathBuf {

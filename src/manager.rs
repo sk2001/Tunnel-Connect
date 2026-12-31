@@ -91,7 +91,7 @@ impl Manager {
         self.store.log(&format!("[{}] hosting", board.read().title));
         let task = self.runtime.spawn(host::run(
             self.store.clone(),
-            self.network.clone(),
+            self.network.configured(&self.store),
             profile.to_owned(),
             board.clone(),
             received,
@@ -133,7 +133,7 @@ impl Manager {
         self.store.log(&format!("[{}] joining", board.read().title));
         let task = self.runtime.spawn(guest::run(
             self.store.clone(),
-            self.network.clone(),
+            self.network.configured(&self.store),
             self.endpoint.clone(),
             code,
             profile,

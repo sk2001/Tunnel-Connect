@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use iroh::{
-    Endpoint, EndpointId, RelayMode, SecretKey, address_lookup::memory::MemoryLookup,
+    Endpoint, EndpointId, RelayMode, RelayUrl, SecretKey, address_lookup::memory::MemoryLookup,
     endpoint::Connection, endpoint::presets,
 };
 use tokio::time::timeout;
@@ -26,11 +26,22 @@ pub const NETWORK_TIMEOUT: Duration = Duration::from_secs(30);
 pub enum Network {
     /// Les serveurs publics d'iroh.
     Public,
+    /// Un relais choisi par l'utilisateur. La découverte des hôtes reste celle
+    /// d'iroh.
+    Relay(String),
     /// Sans Internet : les pairs se trouvent dans un annuaire en mémoire.
     Local(MemoryLookup),
 }
 
 impl Network {
+    /// Remplace les relais publics par celui des réglages, s'il y en a un.
+    pub(crate) fn configured(&self, store: &Store) -> Self {
+        match (self, store.settings().relay) {
+            (Self::Public, Some(url)) => Self::Relay(url),
+            _ => self.clone(),
+        }
+    }
+
     /// Ouvre un point d'accès ; `listening` pour un hôte.
     pub async fn bind(&self, key: SecretKey, listening: bool) -> Result<Endpoint> {
         let alpns = if listening {
@@ -40,6 +51,12 @@ impl Network {
         };
         match self {
             Self::Public => Ok(Endpoint::builder(presets::N0)
+                .secret_key(key)
+                .alpns(alpns)
+                .bind()
+                .await?),
+            Self::Relay(url) => Ok(Endpoint::builder(presets::N0)
+                .relay_mode(RelayMode::custom([parse_relay(url)?]))
                 .secret_key(key)
                 .alpns(alpns)
                 .bind()
@@ -62,13 +79,22 @@ impl Network {
 
     /// Attend qu'un hôte soit joignable.
     pub async fn online(&self, endpoint: &Endpoint) -> Result<()> {
-        if matches!(self, Self::Public) {
+        if !matches!(self, Self::Local(_)) {
             timeout(NETWORK_TIMEOUT, endpoint.online())
                 .await
                 .context(Problem::NoRelay)?;
         }
         Ok(())
     }
+}
+
+/// Une adresse de relais : `https://` (ou `http://` pour un essai).
+pub(crate) fn parse_relay(url: &str) -> Result<RelayUrl> {
+    let url = url.trim();
+    let web = url.starts_with("https://") || url.starts_with("http://");
+    web.then(|| url.parse::<RelayUrl>().ok())
+        .flatten()
+        .context(Problem::InvalidRelay)
 }
 
 pub fn parse_code(code: &str) -> Result<EndpointId> {

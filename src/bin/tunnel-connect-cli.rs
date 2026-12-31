@@ -21,6 +21,7 @@ enum Mode {
     Join(Vec<String>),
     Uninstall,
     Log(Vec<String>),
+    Relay(Vec<String>),
     /// Commande destinée à la console qui tourne.
     Remote(Vec<String>),
 }
@@ -67,6 +68,7 @@ async fn run(lang: &mut Lang) -> Result<()> {
             {
                 mode = Some(Mode::Remote(vec![verb.to_owned()]));
             }
+            "relay" if mode.is_none() => mode = Some(Mode::Relay(Vec::new())),
             "--lang" => {
                 *lang = args
                     .next()
@@ -88,6 +90,7 @@ async fn run(lang: &mut Lang) -> Result<()> {
                     Mode::Host(values)
                     | Mode::Join(values)
                     | Mode::Log(values)
+                    | Mode::Relay(values)
                     | Mode::Remote(values),
                 ) => values.push(other.to_owned()),
                 _ => bail!("{other}\n{}", lang.texts().cli_usage),
@@ -109,6 +112,7 @@ async fn run(lang: &mut Lang) -> Result<()> {
     match &mode {
         Some(Mode::Uninstall) => return uninstall(*lang, &store, keep_profiles),
         Some(Mode::Log(profile)) => return show_log(&store, &profile.join(" ")),
+        Some(Mode::Relay(url)) => return relay(*lang, &store, url),
         Some(Mode::Remote(words)) => return remote(*lang, &store, words),
         _ => {}
     }
@@ -392,6 +396,21 @@ fn remote(lang: Lang, store: &Store, words: &[String]) -> Result<()> {
             std::thread::sleep(Duration::from_millis(100));
         }
     }
+    Ok(())
+}
+
+/// Affiche le relais, après l'avoir changé si une adresse est donnée.
+fn relay(lang: Lang, store: &Store, url: &[String]) -> Result<()> {
+    let t = lang.texts();
+    match url {
+        [] => {}
+        [url] if url == "default" => store.set_relay("")?,
+        [url] => store.set_relay(url)?,
+        _ => bail!(t.cli_usage),
+    }
+    let current = store.settings().relay;
+    let current = current.as_deref().unwrap_or(t.relay_public);
+    println!("{}: {current}", t.relay_server);
     Ok(())
 }
 
