@@ -19,11 +19,11 @@ guest must update together.
 To publish a version, push a tag:
 
 ```powershell
-git tag v2.1.1
+git tag v2.1.2
 ```
 
 ```powershell
-git push origin v2.1.1
+git push origin v2.1.2
 ```
 
 ## Build
