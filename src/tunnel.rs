@@ -14,8 +14,8 @@ use iroh::{
 use tokio::time::timeout;
 
 use crate::{
-    i18n::{Failure, Problem},
-    profile::{Banned, PortSpec},
+    i18n::{Failure, Lang, Problem},
+    profile::{Banned, PortSpec, Store},
     protocol::ALPN,
 };
 
@@ -206,18 +206,50 @@ pub enum Command {
     Reconnect,
 }
 
+/// Ce qui mérite une ligne de journal entre deux états.
+fn changes(before: &Snapshot, after: &Snapshot) -> Vec<String> {
+    let title = &after.title;
+    let mut lines = Vec::new();
+    if before.status != after.status {
+        lines.push(format!("[{title}] status: {:?}", after.status));
+    }
+    if before.notice != after.notice
+        && let Some(notice) = &after.notice
+    {
+        lines.push(format!("[{title}] {}", notice.text(Lang::En)));
+    }
+    if before.traffic.path != after.traffic.path
+        && let Some(path) = after.traffic.path
+    {
+        lines.push(format!("[{title}] path: {path:?}"));
+    }
+    for peer in &after.peers {
+        let known = before.peers.iter().find(|p| p.id == peer.id);
+        if known.map(|p| p.status) != Some(peer.status) {
+            let id: String = peer.id.chars().take(8).collect();
+            lines.push(format!(
+                "[{title}] machine {} ({id}): {:?}",
+                peer.name, peer.status
+            ));
+        }
+    }
+    lines
+}
+
 /// L'état d'un tunnel, partagé avec l'interface.
 #[derive(Clone)]
 pub struct Board {
     snapshot: Arc<Mutex<Snapshot>>,
     changed: Arc<dyn Fn() + Send + Sync>,
+    store: Store,
 }
 
 impl Board {
-    pub fn new(snapshot: Snapshot, changed: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub fn new(snapshot: Snapshot, changed: Arc<dyn Fn() + Send + Sync>, store: Store) -> Self {
         Self {
             snapshot: Arc::new(Mutex::new(snapshot)),
             changed,
+            store,
         }
     }
 
@@ -226,7 +258,15 @@ impl Board {
     }
 
     pub fn update(&self, change: impl FnOnce(&mut Snapshot)) {
-        change(&mut self.lock());
+        let lines = {
+            let mut snapshot = self.lock();
+            let before = snapshot.clone();
+            change(&mut snapshot);
+            changes(&before, &snapshot)
+        };
+        for line in lines {
+            self.store.log(&line);
+        }
         (self.changed)();
     }
 

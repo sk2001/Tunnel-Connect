@@ -4,12 +4,16 @@ pub mod config;
 mod guest;
 mod host;
 pub mod i18n;
+mod instance;
+mod journal;
 mod manager;
 pub mod profile;
 mod protocol;
 mod relay;
 mod tunnel;
 
+pub use instance::Instance;
+pub use journal::FILE as LOG_FILE;
 pub use manager::Manager;
 pub use tunnel::{
     Command, Network, Path, Peer, PeerStatus, Role, Snapshot, Status, Traffic, parse_code,

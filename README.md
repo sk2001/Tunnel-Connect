@@ -56,6 +56,9 @@ ports:
 Each port needs its protocol, `/tcp` or `/udp`: there is no default. A port used with both
 protocols takes two lines. A profile saved to join a host also has a `code:` line.
 
+To host a profile as soon as the window opens, tick "Host when the application opens", or
+add `autostart: true` to the file. Versions 2.0.0 and earlier refuse a file with this line.
+
 The files are in `%APPDATA%\tunnel-connect\profiles` on Windows, and in
 `~/.config/tunnel-connect/profiles` (or under `$XDG_CONFIG_HOME`) on Linux. Changes to a
 hosted profile apply the next time you host it.
@@ -75,8 +78,17 @@ hosted profile apply the next time you host it.
    already used on your PC, another address such as `127.0.0.2` is chosen.
 3. The host is saved in your profiles: next time, click "Connect" there.
 
-Several tunnels can be active at the same time, hosted or joined. Keep the window open
-while you use them.
+Several tunnels can be active at the same time, hosted or joined. They last as long as
+Tunnel-Connect runs: closing the window with an active tunnel asks you to confirm. On
+Windows, "—" at the top hides the window in the notification area; click the icon to bring
+it back. There is no such button on Linux.
+
+## Log
+
+The "Log" button opens the settings folder, where `tunnel-connect.log` records the tunnels,
+the machines and the errors, in UTC. Codes and keys are masked, but it contains profile
+names and PC names: read it before sending it to someone. Above 1 MB it starts again, and
+the previous one is kept as `tunnel-connect.log.old`.
 
 ## Codes
 
@@ -98,7 +110,7 @@ The PC name is chosen by the guest: only the identifier tells machines apart.
 ## Console
 
 `tunnel-connect-cli` hosts and joins without a window. Kick, ban and code changes are only
-in the window.
+in the window. `--version` prints the version.
 
 ```powershell
 .\target\release\tunnel-connect-cli.exe list
@@ -126,7 +138,8 @@ language. The console version uses the same setting and accepts `--lang en` or `
 - Peers find each other through the public iroh servers (n0 project). If a direct
   connection fails, the encrypted traffic also goes through their relays.
 - LAN discovery by broadcast is not relayed.
-- Do not run two copies of Tunnel-Connect at the same time: they share the same identity.
+- Only one copy of Tunnel-Connect runs at a time, window or console, because copies would
+  share the same identity. Opening it again shows the window already running.
 
 ## License
 

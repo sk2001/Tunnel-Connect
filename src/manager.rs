@@ -68,8 +68,9 @@ impl Manager {
         let name = self.store.load(profile)?.name;
         let mut snapshot = Snapshot::new(Role::Host, name);
         snapshot.profile = Some(profile.to_owned());
-        let board = Board::new(snapshot, self.changed.clone());
+        let board = Board::new(snapshot, self.changed.clone(), self.store.clone());
         let (commands, received) = mpsc::unbounded_channel();
+        self.store.log(&format!("[{}] hosting", board.read().title));
         let task = self.runtime.spawn(host::run(
             self.store.clone(),
             self.network.clone(),
@@ -78,6 +79,21 @@ impl Manager {
             received,
         ));
         Ok(self.add(Some(profile.to_owned()), commands, board, task))
+    }
+
+    /// Héberge les profils marqués pour démarrer à l'ouverture. Un profil qui
+    /// rejoint un hôte (avec un code) n'est pas concerné.
+    pub fn autostart(&mut self) -> Vec<anyhow::Error> {
+        self.store
+            .profiles()
+            .into_iter()
+            .filter_map(|(id, profile)| {
+                let profile = profile.ok()?;
+                (profile.autostart && profile.code.is_none())
+                    .then(|| self.host(&id).err())
+                    .flatten()
+            })
+            .collect()
     }
 
     /// Rejoint un hôte ; `profile` est le profil enregistré qui sera tenu à jour.
@@ -89,8 +105,9 @@ impl Manager {
         let mut snapshot = Snapshot::new(Role::Guest, name);
         snapshot.code = Some(code.to_string());
         snapshot.profile = profile.clone();
-        let board = Board::new(snapshot, self.changed.clone());
+        let board = Board::new(snapshot, self.changed.clone(), self.store.clone());
         let (commands, received) = mpsc::unbounded_channel();
+        self.store.log(&format!("[{}] joining", board.read().title));
         let task = self.runtime.spawn(guest::run(
             self.store.clone(),
             self.network.clone(),
@@ -127,6 +144,10 @@ impl Manager {
             tunnel.commands.send(command).ok();
         }
         if stop {
+            if let Some(tunnel) = self.tunnels.iter().find(|t| t.number == number) {
+                self.store
+                    .log(&format!("[{}] stopped", tunnel.board.read().title));
+            }
             // La tâche finit de prévenir l'autre côté en arrière-plan.
             self.tunnels.retain(|t| t.number != number);
         }

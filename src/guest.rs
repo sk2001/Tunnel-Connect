@@ -360,6 +360,7 @@ async fn connect(
                     name,
                     ports,
                     code: None,
+                    autostart: false,
                 };
                 // Ce que l'hôte envoie est vérifié avant d'ouvrir des ports.
                 profile.validate().map_err(Refusal::Error)?;
@@ -744,6 +745,7 @@ impl Guest {
             name: self.name.clone(),
             ports: self.ports.clone(),
             code: Some(code),
+            autostart: false,
         };
         match self.store.create(&profile) {
             Ok(id) => self.saved = Some(id),

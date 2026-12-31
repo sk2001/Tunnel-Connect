@@ -6,13 +6,15 @@ pub mod theme;
 
 use std::time::Duration;
 
-use eframe::egui;
+use eframe::egui::{self, RichText};
 use tokio::runtime::Runtime;
 use tunnel_connect::{
-    Manager,
+    LOG_FILE, Manager, PeerStatus, Role, Status,
     i18n::{Failure, Lang},
     parse_code,
 };
+
+use crate::desktop::Window;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Tab {
@@ -33,23 +35,122 @@ pub struct App {
     profiles: profiles::State,
     code_input: String,
     machine_name: String,
+    window: Window,
+    #[cfg(windows)]
+    tray: Option<crate::desktop::Tray>,
+    /// La fermeture attend une réponse.
+    closing: bool,
+    /// Fermeture confirmée.
+    quitting: bool,
 }
 
 impl App {
-    pub fn new(runtime: Runtime, manager: Manager) -> Self {
+    pub fn new(
+        runtime: Runtime,
+        mut manager: Manager,
+        window: Window,
+        icon: &egui::IconData,
+    ) -> Self {
         let machine_name = manager.store().machine_name();
+        let lang = Lang::load();
+        #[cfg(windows)]
+        let tray = crate::desktop::Tray::new(&window, icon, lang.texts());
+        #[cfg(not(windows))]
+        let _ = icon;
+        let notice = manager.autostart().first().map(Failure::from);
         Self {
             tab: Tab::default(),
             runtime,
             manager: Some(manager),
-            lang: Lang::load(),
-            notice: None,
+            lang,
+            notice,
             dashboard: dashboard::State::default(),
             profiles: profiles::State::default(),
             code_input: String::new(),
             machine_name,
+            window,
+            #[cfg(windows)]
+            tray,
+            closing: false,
+            quitting: false,
         }
     }
+
+    fn can_hide(&self) -> bool {
+        #[cfg(windows)]
+        return self.tray.is_some();
+        #[cfg(not(windows))]
+        false
+    }
+
+    fn hide(&self) {
+        #[cfg(windows)]
+        if let Some(tray) = &self.tray {
+            tray.hide_window();
+        }
+    }
+
+    /// Fermer la fenêtre couperait les tunnels : on demande d'abord.
+    fn confirm_close(&mut self, ui: &mut egui::Ui) {
+        let Some(manager) = &self.manager else { return };
+        let tunnels = manager.snapshots();
+        if ui.input(|i| i.viewport().close_requested()) && !self.quitting && !tunnels.is_empty() {
+            ui.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            // La question doit être vue, même fenêtre réduite.
+            self.window.show();
+            self.closing = true;
+        }
+        if !self.closing {
+            return;
+        }
+        let machines: usize = tunnels
+            .iter()
+            .map(|(_, tunnel)| match tunnel.role {
+                Role::Host => tunnel
+                    .peers
+                    .iter()
+                    .filter(|peer| peer.status == PeerStatus::Connected)
+                    .count(),
+                Role::Guest => usize::from(tunnel.status == Status::Connected),
+            })
+            .sum();
+        let t = self.lang.texts();
+        let can_hide = self.can_hide();
+        let (mut quit, mut hide, mut cancel) = (false, false, false);
+        let modal = egui::Modal::new(egui::Id::unique("quit")).show(ui.ctx(), |ui| {
+            ui.label(RichText::new(t.quit_question).strong());
+            ui.label(format!("{} : {}", t.active, tunnels.len()));
+            ui.label(format!("{} : {machines}", t.connected_machines));
+            ui.horizontal_wrapped(|ui| {
+                quit = ui.button(t.quit).clicked();
+                hide = can_hide && ui.button(t.to_tray).clicked();
+                cancel = ui.button(t.cancel).clicked();
+            });
+        });
+        if quit {
+            self.quitting = true;
+            ui.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if hide {
+            self.hide();
+        }
+        if quit || hide || cancel || modal.should_close() {
+            self.closing = false;
+        }
+    }
+}
+
+/// Ouvre le dossier qui contient le journal.
+fn open_log(manager: &Manager) -> std::io::Result<()> {
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(manager.store().root())
+        .spawn()
+        .map(drop)
 }
 
 fn numbers(manager: &Manager) -> Vec<u64> {
@@ -126,6 +227,9 @@ fn join_card(
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.confirm_close(ui);
+        let can_hide = self.can_hide();
+        let mut hide = false;
         let Some(manager) = &mut self.manager else {
             return;
         };
@@ -135,9 +239,22 @@ impl eframe::App for App {
             .frame(theme::background())
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    if theme::header(ui, &mut self.lang) {
+                    let t = self.lang.texts();
+                    let changed = theme::header(ui, &mut self.lang, |ui| {
+                        if ui.button(t.log).on_hover_text(LOG_FILE).clicked()
+                            && let Err(error) = open_log(manager)
+                        {
+                            self.notice = Some(Failure::from(&anyhow::Error::from(error)));
+                        }
+                        hide = can_hide && ui.button("—").on_hover_text(t.to_tray).clicked();
+                    });
+                    if changed {
                         // Sans écriture possible, le choix vaut pour cette fois.
                         self.lang.save().ok();
+                        #[cfg(windows)]
+                        if let Some(tray) = &self.tray {
+                            tray.set_texts(self.lang.texts());
+                        }
                     }
                     theme::stretched(ui, |ui| {
                         if let Some(notice) = &self.notice {
@@ -172,6 +289,9 @@ impl eframe::App for App {
                     });
                 });
             });
+        if hide {
+            self.hide();
+        }
     }
 
     /// Ferme proprement les connexions pour que les autres soient prévenus.

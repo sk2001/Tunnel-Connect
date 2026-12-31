@@ -24,6 +24,7 @@ struct Editor {
     name: String,
     ports: String,
     code: String,
+    autostart: bool,
 }
 
 impl Editor {
@@ -42,6 +43,7 @@ impl Editor {
             name: self.name.trim().to_owned(),
             ports,
             code: (!code.is_empty()).then(|| code.to_owned()),
+            autostart: self.autostart && code.is_empty(),
         };
         profile.validate()?;
         Ok(profile)
@@ -100,6 +102,9 @@ impl State {
             |ui| {
                 ui.label(RichText::new(&profile.name).strong());
                 theme::hint(ui, &ports.join("  "));
+                if profile.autostart {
+                    theme::hint(ui, t.autostart_mark);
+                }
             },
             // De droite à gauche.
             |ui| {
@@ -115,6 +120,7 @@ impl State {
                         name: profile.name.clone(),
                         ports: ports.join("\n"),
                         code: profile.code.clone().unwrap_or_default(),
+                        autostart: profile.autostart,
                     });
                 }
                 if let Some(code) = &profile.code
@@ -160,6 +166,10 @@ impl State {
         );
         theme::hint(ui, t.optional_code);
         ui.add(theme::field(&mut editor.code, t.code_placeholder));
+        // Seul un profil que l'on héberge peut démarrer tout seul.
+        if editor.code.trim().is_empty() {
+            ui.checkbox(&mut editor.autostart, t.autostart);
+        }
         let profile = editor.profile();
         if let Err(error) = &profile {
             theme::hint(ui, &Failure::from(error).text(lang));

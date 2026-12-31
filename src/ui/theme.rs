@@ -1,8 +1,8 @@
 //! Style « moderne épuré » de la fenêtre : couleurs et éléments réutilisés.
 
 use eframe::egui::{
-    self, Align, Button, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke, TextEdit,
-    Ui, vec2,
+    self, Align, Button, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Stroke,
+    TextEdit, Ui, pos2, vec2,
 };
 use tunnel_connect::i18n::Lang;
 
@@ -44,27 +44,42 @@ pub fn background() -> Frame {
 }
 
 /// Titre et sélecteur de langue. Renvoie `true` si la langue a changé.
-pub fn header(ui: &mut Ui, lang: &mut Lang) -> bool {
+pub fn header(ui: &mut Ui, lang: &mut Lang, actions: impl FnOnce(&mut Ui)) -> bool {
     let before = *lang;
     ui.horizontal(|ui| {
         let (badge, _) = ui.allocate_exact_size(vec2(36.0, 36.0), egui::Sense::hover());
-        ui.painter().rect_filled(badge, RADIUS, ACCENT);
-        ui.painter().text(
-            badge.center(),
-            egui::Align2::CENTER_CENTER,
-            "TC",
-            egui::FontId::proportional(17.0),
-            ON_ACCENT,
-        );
+        logo(ui, badge);
         ui.label(RichText::new("Tunnel-Connect").size(24.0).strong());
+        ui.label(RichText::new(concat!("v", env!("CARGO_PKG_VERSION"))).color(MUTED));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.selectable_value(lang, Lang::Fr, "FR");
             ui.selectable_value(lang, Lang::En, "EN");
+            ui.add_space(12.0);
+            actions(ui);
         });
     });
     hint(ui, lang.texts().tagline);
     ui.add_space(18.0);
     *lang != before
+}
+
+/// L'icône de l'application : le même dessin que tools/make_icon.py.
+fn logo(ui: &Ui, badge: Rect) {
+    let painter = ui.painter();
+    let side = badge.width();
+    painter.rect_filled(badge, RADIUS, ACCENT);
+    // Trois arches emboîtées : un demi-disque sur deux montants.
+    let centre = badge.center();
+    let floor = badge.top() + 0.82 * side;
+    for (radius, color) in [(0.32, ON_ACCENT), (0.22, ACCENT), (0.12, ON_ACCENT)] {
+        let radius = radius * side;
+        painter.circle_filled(centre, radius, color);
+        let legs = Rect::from_min_max(
+            pos2(centre.x - radius, centre.y),
+            pos2(centre.x + radius, floor),
+        );
+        painter.rect_filled(legs, 0.0, color);
+    }
 }
 
 pub fn tab<T: PartialEq>(ui: &mut Ui, current: &mut T, value: T, text: &str) {
