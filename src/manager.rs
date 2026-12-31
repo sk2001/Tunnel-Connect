@@ -73,7 +73,12 @@ impl Manager {
         if self.is_hosted(profile) {
             bail!("this profile is already hosted");
         }
-        let name = self.store.load(profile)?.name;
+        let loaded = self.store.load(profile)?;
+        // Ses ports viennent d'un autre hôte : on le rejoint, on ne l'héberge pas.
+        if loaded.code.is_some() {
+            bail!("this profile joins a host: it cannot be hosted");
+        }
+        let name = loaded.name;
         let mut snapshot = Snapshot::new(Role::Host, name);
         snapshot.profile = Some(profile.to_owned());
         let board = Board::new(

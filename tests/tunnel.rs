@@ -169,6 +169,8 @@ async fn scenario() {
     // Le profil est enregistré tout seul et suivra les changements de code.
     let saved = wait(&friend, joined, |s| s.profile.is_some()).await;
     let saved = saved.profile.unwrap();
+    // Un profil reçu d'un hôte ne peut pas être hébergé par le client.
+    assert!(friend.host(&saved).is_err());
 
     // Le même code ne crée pas un second profil.
     let again = friend.join(code, None);

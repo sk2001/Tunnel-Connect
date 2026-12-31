@@ -8,7 +8,7 @@ use tunnel_connect::{
     Command, Instance, Manager, Network, PeerStatus, Role, Snapshot, Status,
     i18n::{Failure, Lang},
     parse_code,
-    profile::Store,
+    profile::{Profile, Store},
 };
 
 enum Mode {
@@ -90,9 +90,18 @@ async fn run(lang: &mut Lang) -> Result<()> {
             let profiles = store.profiles();
             for name in names {
                 // Le nom du profil ou celui de son fichier.
-                let found = profiles.iter().find(|(id, profile)| {
+                // Un profil client peut porter le même nom : le profil hôte passe devant.
+                let wanted = |(id, profile): &&(String, Result<Profile>)| {
                     *id == name || profile.as_ref().is_ok_and(|p| p.name == name)
-                });
+                };
+                let hostable = |(_, profile): &&(String, Result<Profile>)| {
+                    profile.as_ref().is_ok_and(|p| p.code.is_none())
+                };
+                let found = profiles
+                    .iter()
+                    .filter(wanted)
+                    .find(hostable)
+                    .or_else(|| profiles.iter().find(wanted));
                 let (id, _) = found.with_context(|| format!("unknown profile: {name}"))?;
                 manager.host(id)?;
             }
