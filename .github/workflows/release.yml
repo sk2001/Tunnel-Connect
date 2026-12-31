@@ -61,16 +61,16 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path target/release/tunnel-connect.exe, target/release/tunnel-connect-cli.exe, README.md, LICENSE-MIT, LICENSE-APACHE, THIRD-PARTY-LICENSES.txt -DestinationPath dist/tunnel-connect-${{ matrix.name }}.zip
+          Compress-Archive -Path target/release/tunnel-connect.exe, target/release/tunnel-connect-cli.exe, README.md, docs, LICENSE-MIT, LICENSE-APACHE, THIRD-PARTY-LICENSES.txt -DestinationPath dist/tunnel-connect-${{ matrix.name }}.zip
 
       # tar conserve le droit d'exécution, contrairement au zip.
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir dist
-          cp target/release/tunnel-connect target/release/tunnel-connect-cli README.md LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt dist/
-          tar -czf tunnel-connect-${{ matrix.name }}.tar.gz -C dist tunnel-connect tunnel-connect-cli README.md LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt
-          rm dist/*
+          cp -r target/release/tunnel-connect target/release/tunnel-connect-cli README.md docs LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt dist/
+          tar -czf tunnel-connect-${{ matrix.name }}.tar.gz -C dist tunnel-connect tunnel-connect-cli README.md docs LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt
+          rm -r dist/*
           mv tunnel-connect-${{ matrix.name }}.tar.gz dist/
 
       - uses: actions/upload-artifact@v7
@@ -116,7 +116,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory lib, dist | Out-Null
-          Copy-Item target/release/tunnel_connect_ffi.dll, target/release/tunnel_connect_ffi.dll.lib, ffi/include/tunnel_connect.h, ffi/README.md, LICENSE-MIT, LICENSE-APACHE, THIRD-PARTY-LICENSES.txt lib
+          Copy-Item target/release/tunnel_connect_ffi.dll, target/release/tunnel_connect_ffi.dll.lib, ffi/include/tunnel_connect.h, LICENSE-MIT, LICENSE-APACHE, THIRD-PARTY-LICENSES.txt lib
+          Copy-Item docs/library.md lib/README.md
           Copy-Item -Recurse ffi/examples lib
           Compress-Archive -Path lib/* -DestinationPath dist/tunnel-connect-lib-${{ matrix.name }}.zip
 
@@ -124,7 +125,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir lib dist
-          cp target/release/libtunnel_connect_ffi.so ffi/include/tunnel_connect.h ffi/README.md LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt lib/
+          cp target/release/libtunnel_connect_ffi.so ffi/include/tunnel_connect.h LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt lib/
+          cp docs/library.md lib/README.md
           cp -r ffi/examples lib/
           tar -czf dist/tunnel-connect-lib-${{ matrix.name }}.tar.gz -C lib .
 
