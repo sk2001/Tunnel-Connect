@@ -1,17 +1,43 @@
+# « ffi » est la bibliothèque native pour les autres langages.
+[workspace]
+members = ["ffi"]
+
+[workspace.package]
+version = "2.1.2"
+
 [package]
 name = "tunnel-connect"
-version = "2.1.2"
+version.workspace = true
 edition = "2024"
 rust-version = "1.95"
 description = "Tunnels TCP et UDP pair à pair, sans VPN"
 license = "MIT OR Apache-2.0"
 publish = false
 
+# « gui » : ce que seule la fenêtre utilise. La bibliothèque native s'en passe.
+[features]
+default = ["gui"]
+gui = [
+    "dep:eframe",
+    "dep:iroh-relay",
+    "dep:raw-window-handle",
+    "dep:reqwest",
+    "dep:rustls",
+    "dep:tauri-winrt-notification",
+    "dep:tray-icon",
+    "dep:winit",
+]
+
+[[bin]]
+name = "tunnel-connect"
+path = "src/main.rs"
+required-features = ["gui"]
+
 [dependencies]
 anyhow = "1"
 bytes = "1.12.2"
 # OpenGL (glow) au lieu de wgpu : bien moins de code à compiler.
-eframe = { version = "0.38.1", default-features = false, features = [
+eframe = { version = "0.38.1", optional = true, default-features = false, features = [
     "accesskit",
     "clipboard",
     "default_fonts",
@@ -25,9 +51,9 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 serde_yaml_ng = "0.10.0"
 # Avis de nouvelle version : ces bibliothèques servent déjà à iroh.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
-rustls = { version = "0.23", default-features = false, features = ["std"] }
-iroh-relay = { version = "1.7", default-features = false }
+reqwest = { version = "0.13", optional = true, default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["std"] }
+iroh-relay = { version = "1.7", optional = true, default-features = false }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 
 # Icône et informations de version dans l'exécutable Windows.
@@ -36,10 +62,10 @@ winresource = "0.1"
 
 # Icône de la zone de notification et fenêtre cachée.
 [target.'cfg(windows)'.dependencies]
-raw-window-handle = "0.6"
-tauri-winrt-notification = "0.9"
+raw-window-handle = { version = "0.6", optional = true }
+tauri-winrt-notification = { version = "0.9", optional = true }
 windows-registry = "0.101"
-tray-icon = { version = "0.29", default-features = false }
+tray-icon = { version = "0.29", optional = true, default-features = false }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_Threading",
@@ -49,7 +75,7 @@ windows-sys = { version = "0.61", features = [
 # Réglages par défaut de winit sous Linux (dont les décorations Wayland),
 # qu'eframe n'active plus sans ses propres réglages par défaut.
 [target.'cfg(target_os = "linux")'.dependencies]
-winit = "0.30"
+winit = { version = "0.30", optional = true }
 
 # Exécutables distribués plus petits, au prix d'une compilation plus longue.
 [profile.release]

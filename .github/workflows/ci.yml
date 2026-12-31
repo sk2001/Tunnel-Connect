@@ -33,7 +33,7 @@ jobs:
       # Conserve les bibliothèques compilées d'une exécution à l'autre.
       - uses: Swatinem/rust-cache@v2
 
-      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:
     strategy:
@@ -56,4 +56,4 @@ jobs:
       # Conserve les bibliothèques compilées d'une exécution à l'autre.
       - uses: Swatinem/rust-cache@v2
 
-      - run: cargo test --locked
+      - run: cargo test --workspace --locked

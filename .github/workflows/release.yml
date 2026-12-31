@@ -7,7 +7,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [Cargo.toml, Cargo.lock, .github/workflows/release.yml]
+    paths: [Cargo.toml, Cargo.lock, ffi/Cargo.toml, .github/workflows/release.yml]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -79,8 +79,63 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # La bibliothèque native, dans ses propres archives.
+  library:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x86_64
+          - os: ubuntu-22.04
+            name: linux-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked -p tunnel-connect-ffi
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: cargo build --release --locked -p tunnel-connect-ffi
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory lib, dist | Out-Null
+          Copy-Item target/release/tunnel_connect_ffi.dll, target/release/tunnel_connect_ffi.dll.lib, ffi/include/tunnel_connect.h, ffi/README.md, LICENSE-MIT, LICENSE-APACHE, THIRD-PARTY-LICENSES.txt lib
+          Copy-Item -Recurse ffi/examples lib
+          Compress-Archive -Path lib/* -DestinationPath dist/tunnel-connect-lib-${{ matrix.name }}.zip
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir lib dist
+          cp target/release/libtunnel_connect_ffi.so ffi/include/tunnel_connect.h ffi/README.md LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt lib/
+          cp -r ffi/examples lib/
+          tar -czf dist/tunnel-connect-lib-${{ matrix.name }}.tar.gz -C lib .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lib-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
   publish:
-    needs: [test, build]
+    needs: [test, build, library]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

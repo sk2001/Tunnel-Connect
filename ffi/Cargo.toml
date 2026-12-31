@@ -1,0 +1,20 @@
+[package]
+name = "tunnel-connect-ffi"
+version.workspace = true
+edition = "2024"
+rust-version = "1.95"
+description = "Tunnel-Connect en bibliothèque native, avec une interface C"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+# tunnel_connect_ffi.dll sous Windows, libtunnel_connect_ffi.so sous Linux.
+name = "tunnel_connect_ffi"
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+tunnel-connect = { path = "..", default-features = false }
