@@ -19,11 +19,11 @@ guest must update together.
 To publish a version, push a tag:
 
 ```powershell
-git tag v2.1.1
+git tag v2.1.2
 ```
 
 ```powershell
-git push origin v2.1.1
+git push origin v2.1.2
 ```
 
 ## Build
@@ -47,7 +47,7 @@ On Windows, the window is `target\release\tunnel-connect.exe`.
 
 ## Profiles
 
-A profile is a name and a list of ports. You can edit it in the window, or as a YAML file:
+A profile is a name and a list of ports. You can create it in the window, or as a YAML file:
 
 ```yaml
 name: My server
@@ -60,7 +60,8 @@ Each port needs its protocol, `/tcp` or `/udp`: there is no default. A port used
 protocols takes two lines. A profile saved to join a host also has a `code:` line.
 
 The "Profiles" tab lists the profiles you host and the ones you join apart. A profile with a
-`code:` line can only be joined: its ports belong to someone else's host.
+`code:` line can only be joined: its ports belong to someone else's host. The window does
+not edit it, only the profiles you host.
 
 To host a profile as soon as the window opens, tick "Host when the application opens", or
 add `autostart: true` to the file. Versions 2.0.0 and earlier refuse a file with this line.

@@ -25,8 +25,6 @@ struct Editor {
     ports: String,
     code: String,
     autostart: bool,
-    /// Profil client existant : il garde un code et ne devient pas hôte.
-    joined: bool,
 }
 
 impl Editor {
@@ -38,7 +36,7 @@ impl Editor {
             .map(str::parse::<PortSpec>)
             .collect::<anyhow::Result<_>>()?;
         let code = self.code.trim();
-        if self.joined || !code.is_empty() {
+        if !code.is_empty() {
             parse_code(code)?;
         }
         let profile = Profile {
@@ -127,16 +125,6 @@ impl State {
                 {
                     self.deleting = Some(id.to_owned());
                 }
-                if ui.button(t.edit).clicked() {
-                    self.editor = Some(Editor {
-                        id: Some(id.to_owned()),
-                        name: profile.name.clone(),
-                        ports: ports.join("\n"),
-                        code: profile.code.clone().unwrap_or_default(),
-                        autostart: profile.autostart,
-                        joined: profile.code.is_some(),
-                    });
-                }
                 match &profile.code {
                     Some(code) => {
                         if ui.button(t.join_button).clicked() {
@@ -149,7 +137,17 @@ impl State {
                             }
                         }
                     }
+                    // Un profil rejoint suit son hôte : il ne se modifie pas.
                     None => {
+                        if ui.button(t.edit).clicked() {
+                            self.editor = Some(Editor {
+                                id: Some(id.to_owned()),
+                                name: profile.name.clone(),
+                                ports: ports.join("\n"),
+                                code: String::new(),
+                                autostart: profile.autostart,
+                            });
+                        }
                         if ui
                             .add_enabled(!hosted, egui::Button::new(t.host_button))
                             .clicked()
@@ -183,19 +181,12 @@ impl State {
                 .desired_width(f32::INFINITY),
         );
         // Un profil hôte existant n'a pas de code à saisir.
-        if editor.id.is_none() || editor.joined {
-            theme::hint(
-                ui,
-                if editor.joined {
-                    t.host_code
-                } else {
-                    t.optional_code
-                },
-            );
+        if editor.id.is_none() {
+            theme::hint(ui, t.optional_code);
             ui.add(theme::field(&mut editor.code, t.code_placeholder));
         }
         // Seul un profil que l'on héberge peut démarrer tout seul.
-        if !editor.joined && editor.code.trim().is_empty() {
+        if editor.code.trim().is_empty() {
             ui.checkbox(&mut editor.autostart, t.autostart);
         }
         let profile = editor.profile();
