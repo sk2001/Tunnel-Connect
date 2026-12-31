@@ -113,6 +113,20 @@ the machines and the errors, in UTC. Codes and keys are masked, but it contains 
 names and PC names: read it before sending it to someone. Above 1 MB it starts again, and
 the previous one is kept as `tunnel-connect.log.old`.
 
+## Uninstall
+
+Tunnel-Connect has no installer. Click "Uninstall…" in the "Options" tab, or run:
+
+```powershell
+.\tunnel-connect-cli.exe uninstall
+```
+
+Close the other copies first. After a confirmation, it deletes its settings, keys, bans,
+logs and profiles, and on Windows its two registry entries (notifications and "Start with
+Windows"). Keys cannot be recovered: the codes you shared stop working. To keep the
+profiles, tick "Keep my profiles" or add `--keep-profiles`. Files that Tunnel-Connect did not
+create are left in place. Then delete the program folder yourself.
+
 ## Codes
 
 A hosted profile keeps the same code from one time to the next. "New code" replaces it:

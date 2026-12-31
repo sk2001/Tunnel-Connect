@@ -61,8 +61,11 @@ impl Lang {
     }
 }
 
+/// Le fichier qui retient la langue, dans le dossier de réglages.
+pub(crate) const FILE: &str = "language";
+
 fn settings_file() -> Option<PathBuf> {
-    Some(config::dir()?.join("language"))
+    Some(config::dir()?.join(FILE))
 }
 
 /// Problème que l'utilisateur doit comprendre, traduit à l'affichage.
@@ -255,6 +258,15 @@ pub struct Texts {
     pub cli_usage: &'static str,
     pub cli_stop: &'static str,
     pub cli_error: &'static str,
+    pub uninstall: &'static str,
+    pub uninstall_question: &'static str,
+    pub uninstall_detail: &'static str,
+    pub keep_profiles: &'static str,
+    pub uninstalled: &'static str,
+    pub uninstall_left: &'static str,
+    pub cli_confirm: &'static str,
+    pub cli_yes: &'static str,
+    pub cli_cancelled: &'static str,
 }
 
 const EN: Texts = Texts {
@@ -346,11 +358,22 @@ Usage:
   tunnel-connect-cli list                    list the profiles
   tunnel-connect-cli host <profile>...       host one or more profiles
   tunnel-connect-cli join <code>...          join one or more friends
+  tunnel-connect-cli uninstall               remove settings, keys and profiles
 Options:
+  --keep-profiles                            with uninstall, keep the profiles
   --lang <en|fr>                             choose and remember the language
   -V, --version                              show the version",
     cli_stop: "Press Ctrl+C to stop.",
     cli_error: "Error:",
+    uninstall: "Uninstall",
+    uninstall_question: "Uninstall Tunnel-Connect?",
+    uninstall_detail: "Settings, keys, bans and logs are deleted for good: the codes you shared stop working.",
+    keep_profiles: "Keep my profiles",
+    uninstalled: "Uninstalled. To finish, delete the program:",
+    uninstall_left: "Files remain in:",
+    cli_confirm: "Type \"yes\" to continue:",
+    cli_yes: "yes",
+    cli_cancelled: "Cancelled: nothing was deleted.",
 };
 
 const FR: Texts = Texts {
@@ -442,11 +465,22 @@ Utilisation :
   tunnel-connect-cli list                    lister les profils
   tunnel-connect-cli host <profil>...        héberger un ou plusieurs profils
   tunnel-connect-cli join <code>...          rejoindre un ou plusieurs amis
+  tunnel-connect-cli uninstall               effacer réglages, clés et profils
 Options :
+  --keep-profiles                            avec uninstall, garder les profils
   --lang <en|fr>                             choisir et retenir la langue
   -V, --version                              afficher la version",
     cli_stop: "Ctrl+C pour arrêter.",
     cli_error: "Erreur :",
+    uninstall: "Désinstaller",
+    uninstall_question: "Désinstaller Tunnel-Connect ?",
+    uninstall_detail: "Les réglages, les clés, les bans et les journaux sont effacés définitivement : les codes partagés ne fonctionneront plus.",
+    keep_profiles: "Garder mes profils",
+    uninstalled: "Désinstallation terminée. Pour finir, supprime le programme :",
+    uninstall_left: "Des fichiers restent dans :",
+    cli_confirm: "Tape « oui » pour continuer :",
+    cli_yes: "oui",
+    cli_cancelled: "Annulé : rien n'a été effacé.",
 };
 
 #[cfg(test)]

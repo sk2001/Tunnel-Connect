@@ -15,6 +15,7 @@ enum Mode {
     List,
     Host(Vec<String>),
     Join(Vec<String>),
+    Uninstall,
 }
 
 #[tokio::main]
@@ -30,12 +31,15 @@ async fn main() {
 async fn run(lang: &mut Lang) -> Result<()> {
     let mut args = std::env::args().skip(1);
     let mut mode = None;
+    let mut keep_profiles = false;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "list" if mode.is_none() => mode = Some(Mode::List),
             "host" if mode.is_none() => mode = Some(Mode::Host(Vec::new())),
             "join" if mode.is_none() => mode = Some(Mode::Join(Vec::new())),
+            "uninstall" if mode.is_none() => mode = Some(Mode::Uninstall),
+            "--keep-profiles" => keep_profiles = true,
             "--lang" => {
                 *lang = args
                     .next()
@@ -59,7 +63,14 @@ async fn run(lang: &mut Lang) -> Result<()> {
         }
     }
 
+    if keep_profiles && !matches!(mode, Some(Mode::Uninstall)) {
+        bail!("--keep-profiles\n{}", lang.texts().cli_usage);
+    }
+
     let store = Store::open()?;
+    if let Some(Mode::Uninstall) = mode {
+        return uninstall(*lang, &store, keep_profiles);
+    }
     // La liste se lit sans risque ; héberger ou rejoindre utilise l'identité.
     let _instance = match mode {
         Some(Mode::Host(_) | Mode::Join(_)) => {
@@ -151,6 +162,27 @@ async fn run(lang: &mut Lang) -> Result<()> {
         }
     }
     Manager::shutdown(manager).await;
+    Ok(())
+}
+
+/// Demande confirmation, puis efface tout ce que Tunnel-Connect a écrit.
+fn uninstall(lang: Lang, store: &Store, keep_profiles: bool) -> Result<()> {
+    let t = lang.texts();
+    let instance = Instance::acquire(store.root())?.context(t.already_running)?;
+    println!("{}\n{}", t.uninstall_question, t.uninstall_detail);
+    println!("{}", store.root().display());
+    println!("{}", t.cli_confirm);
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    if !answer.trim().eq_ignore_ascii_case(t.cli_yes) {
+        println!("{}", t.cli_cancelled);
+        return Ok(());
+    }
+    instance.uninstall(keep_profiles)?;
+    if store.root().exists() {
+        println!("{} {}", t.uninstall_left, store.root().display());
+    }
+    println!("{} {}", t.uninstalled, std::env::current_exe()?.display());
     Ok(())
 }
 

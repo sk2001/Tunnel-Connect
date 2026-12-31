@@ -11,6 +11,7 @@ pub mod profile;
 mod protocol;
 mod relay;
 mod tunnel;
+pub mod uninstall;
 
 pub use instance::Instance;
 pub use journal::FILE as LOG_FILE;

@@ -10,6 +10,8 @@ use std::{
     time::Duration,
 };
 
+use crate::uninstall;
+
 const REQUEST: &str = "show";
 const ANSWER: &str = "tunnel-connect";
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -40,6 +42,19 @@ impl Instance {
             folder: folder.to_owned(),
             _lock: lock,
         }))
+    }
+
+    /// Efface ce que Tunnel-Connect a écrit. Détenir l'instance garantit
+    /// qu'aucune autre copie ne tourne.
+    pub fn uninstall(self, keep_profiles: bool) -> anyhow::Result<()> {
+        uninstall::remove_system_entries()?;
+        uninstall::remove_files(&self.folder, keep_profiles)?;
+        let folder = self.folder.clone();
+        // Le verrou doit être fermé avant d'effacer son fichier.
+        drop(self);
+        uninstall::remove_file(&folder.join("instance.port"))?;
+        uninstall::remove_file(&folder.join("instance.lock"))?;
+        uninstall::remove_empty_folder(&folder)
     }
 
     /// Appelle `show` quand une autre copie demande à voir la fenêtre.

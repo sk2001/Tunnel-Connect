@@ -5,7 +5,7 @@ mod options;
 mod profiles;
 pub mod theme;
 
-use std::time::Duration;
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 use eframe::egui::{self, RichText};
 use tokio::runtime::Runtime;
@@ -35,6 +35,10 @@ pub struct App {
     notice: Option<Failure>,
     dashboard: dashboard::State,
     profiles: profiles::State,
+    options: options::State,
+    /// Désinstallation confirmée, faite par `main` une fois l'application
+    /// fermée. La valeur dit s'il faut garder les profils.
+    uninstall: Rc<Cell<Option<bool>>>,
     code_input: String,
     machine_name: String,
     window: Window,
@@ -57,6 +61,7 @@ impl App {
         icon: &egui::IconData,
         updates: update::Found,
         minimized: bool,
+        uninstall: Rc<Cell<Option<bool>>>,
     ) -> Self {
         let machine_name = manager.store().machine_name();
         let lang = Lang::load();
@@ -73,6 +78,8 @@ impl App {
             notice,
             dashboard: dashboard::State::default(),
             profiles: profiles::State::default(),
+            options: options::State::default(),
+            uninstall,
             code_input: String::new(),
             machine_name,
             window,
@@ -310,7 +317,19 @@ impl eframe::App for App {
                                 self.profiles.show(ui, self.lang, manager, &mut self.notice);
                             }
                             Tab::Options => {
-                                options::show(ui, self.lang, manager, &mut self.notice);
+                                let confirmed = options::show(
+                                    ui,
+                                    self.lang,
+                                    &mut self.options,
+                                    manager,
+                                    &mut self.notice,
+                                );
+                                if let Some(keep_profiles) = confirmed {
+                                    self.uninstall.set(Some(keep_profiles));
+                                    // Les tunnels sont coupés sans autre question.
+                                    self.quitting = true;
+                                    ui.send_viewport_cmd(egui::ViewportCommand::Close);
+                                }
                             }
                             Tab::Join => join_card(
                                 ui,

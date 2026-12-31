@@ -7,7 +7,7 @@ mod desktop;
 mod ui;
 mod update;
 
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use eframe::egui;
 use tokio::runtime::Runtime;
@@ -27,7 +27,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(windows)]
         desktop::allow_foreground();
         if !Instance::signal(store.root()) {
-            already_running()?;
+            // La copie qui tourne n'a pas de fenêtre (version console).
+            message(Lang::load().texts().already_running.to_owned())?;
         }
         return Ok(());
     };
@@ -41,6 +42,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_icon(icon.clone()),
         ..Default::default()
     };
+    let uninstall = Rc::new(Cell::new(None));
+    let asked_to_uninstall = uninstall.clone();
+    let root = store.root().to_owned();
     eframe::run_native(
         "Tunnel-Connect",
         options,
@@ -72,10 +76,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 manager.on_arrival(arrived);
             }
             Ok(Box::new(ui::App::new(
-                runtime, manager, window, &icon, updates, minimized,
+                runtime,
+                manager,
+                window,
+                &icon,
+                updates,
+                minimized,
+                asked_to_uninstall,
             )))
         }),
     )?;
+    // L'application est fermée : plus rien n'écrit dans le dossier.
+    if let Some(keep_profiles) = uninstall.get() {
+        let t = Lang::load().texts();
+        let program = std::env::current_exe()?.display().to_string();
+        let text = match instance.uninstall(keep_profiles) {
+            Ok(()) if root.exists() => format!(
+                "{}\n{program}\n\n{} {}",
+                t.uninstalled,
+                t.uninstall_left,
+                root.display()
+            ),
+            Ok(()) => format!("{}\n{program}", t.uninstalled),
+            Err(error) => format!("{} {error:#}", t.cli_error),
+        };
+        message(text)?;
+    }
     Ok(())
 }
 
@@ -97,16 +123,15 @@ fn notifications(store: &Store, window: desktop::Window) -> Option<tunnel_connec
     }))
 }
 
-/// Quand la copie qui tourne n'a pas de fenêtre à montrer (version console).
-fn already_running() -> eframe::Result {
+/// Une petite fenêtre qui affiche seulement un message.
+fn message(text: String) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([420.0, 120.0])
+            .with_inner_size([460.0, 160.0])
             .with_resizable(false),
         ..Default::default()
     };
-    let text = Lang::load().texts().already_running;
     eframe::run_ui_native("Tunnel-Connect", options, move |ui, _frame| {
-        egui::CentralPanel::default().show(ui, |ui| ui.label(text));
+        egui::CentralPanel::default().show(ui, |ui| ui.label(&text));
     })
 }
