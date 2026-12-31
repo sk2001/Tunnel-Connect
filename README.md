@@ -159,7 +159,23 @@ While it hosts, type a command and press Enter:
 | `unban <machine>` | Lift the ban |
 
 `<machine>` is the PC name, or the start (4 characters or more) of the identifier shown in
-parentheses. Changing the code alone, or the code of a joined tunnel, is only in the window.
+parentheses. `new-code [profile]` changes the code and `stop` ends the program. Changing the
+code of a joined tunnel is only in the window.
+
+### Background
+
+Add `--background` (or `-b`) to `host` or `join`: the console shows the code or the address,
+then gives the terminal back while the tunnels keep running.
+
+```powershell
+.\target\release\tunnel-connect-cli.exe host "My server" --background
+```
+
+From another terminal, `status`, `new-code [profile]`, `kick`, `ban`, `unban <machine>` and
+`stop` reach the running console. `new-code` needs the name if several profiles are hosted.
+`log [profile]` shows the last lines of the log, even when nothing runs. These commands cannot
+drive the window. They go through a local connection that requires a token kept in the
+settings folder. Tunnels do not restart after you sign out or reboot.
 
 ```powershell
 .\target\release\tunnel-connect-cli.exe list

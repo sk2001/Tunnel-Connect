@@ -1,6 +1,7 @@
 //! Tunnels TCP et UDP entre PC, au-dessus de connexions iroh (QUIC chiffré).
 
 pub mod config;
+pub mod control;
 mod guest;
 mod host;
 pub mod i18n;

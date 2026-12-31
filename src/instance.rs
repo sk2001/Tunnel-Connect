@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use crate::uninstall;
+use crate::{control, uninstall};
 
 const REQUEST: &str = "show";
 const ANSWER: &str = "tunnel-connect";
@@ -36,12 +36,17 @@ impl Instance {
             Err(TryLockError::WouldBlock) => return Ok(None),
             Err(TryLockError::Error(error)) => return Err(error),
         }
-        // Le port d'une copie précédente n'a plus de sens.
+        // Le port et le jeton d'une copie précédente n'ont plus de sens.
         fs::remove_file(folder.join("instance.port")).ok();
+        fs::remove_file(folder.join(control::FILE)).ok();
         Ok(Some(Self {
             folder: folder.to_owned(),
             _lock: lock,
         }))
+    }
+
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
     }
 
     /// Efface ce que Tunnel-Connect a écrit. Détenir l'instance garantit
@@ -53,6 +58,7 @@ impl Instance {
         // Le verrou doit être fermé avant d'effacer son fichier.
         drop(self);
         uninstall::remove_file(&folder.join("instance.port"))?;
+        uninstall::remove_file(&folder.join(control::FILE))?;
         uninstall::remove_file(&folder.join("instance.lock"))?;
         uninstall::remove_empty_folder(&folder)
     }
