@@ -59,6 +59,9 @@ ports:
 Each port needs its protocol, `/tcp` or `/udp`: there is no default. A port used with both
 protocols takes two lines. A profile saved to join a host also has a `code:` line.
 
+The "Profiles" tab lists the profiles you host and the ones you join apart. A profile with a
+`code:` line can only be joined: its ports belong to someone else's host.
+
 To host a profile as soon as the window opens, tick "Host when the application opens", or
 add `autostart: true` to the file. Versions 2.0.0 and earlier refuse a file with this line.
 

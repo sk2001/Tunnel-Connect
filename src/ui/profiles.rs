@@ -25,6 +25,8 @@ struct Editor {
     ports: String,
     code: String,
     autostart: bool,
+    /// Profil client existant : il garde un code et ne devient pas hôte.
+    joined: bool,
 }
 
 impl Editor {
@@ -36,7 +38,7 @@ impl Editor {
             .map(str::parse::<PortSpec>)
             .collect::<anyhow::Result<_>>()?;
         let code = self.code.trim();
-        if !code.is_empty() {
+        if self.joined || !code.is_empty() {
             parse_code(code)?;
         }
         let profile = Profile {
@@ -73,14 +75,25 @@ impl State {
         if profiles.is_empty() {
             theme::hint(ui, t.no_profile);
         }
-        for (id, profile) in profiles {
-            ui.add_space(4.0);
-            ui.push_id(&id, |ui| {
-                theme::row(ui, |ui| match &profile {
-                    Ok(profile) => self.profile(ui, t, manager, notice, &id, profile),
-                    Err(error) => theme::notice(ui, &Failure::from(error).text(lang)),
+        // Les profils que l'on héberge, puis ceux que l'on rejoint.
+        let (joined, hosted): (Vec<_>, Vec<_>) = profiles
+            .into_iter()
+            .partition(|(_, profile)| profile.as_ref().is_ok_and(|profile| profile.code.is_some()));
+        for (title, group) in [(t.hosted_profiles, hosted), (t.joined_profiles, joined)] {
+            if group.is_empty() {
+                continue;
+            }
+            ui.add_space(6.0);
+            ui.label(RichText::new(title).strong());
+            for (id, profile) in group {
+                ui.add_space(4.0);
+                ui.push_id(&id, |ui| {
+                    theme::row(ui, |ui| match &profile {
+                        Ok(profile) => self.profile(ui, t, manager, notice, &id, profile),
+                        Err(error) => theme::notice(ui, &Failure::from(error).text(lang)),
+                    });
                 });
-            });
+            }
         }
         self.confirm_delete(ui, t, manager, notice);
     }
@@ -121,24 +134,29 @@ impl State {
                         ports: ports.join("\n"),
                         code: profile.code.clone().unwrap_or_default(),
                         autostart: profile.autostart,
+                        joined: profile.code.is_some(),
                     });
                 }
-                if let Some(code) = &profile.code
-                    && ui.button(t.join_button).clicked()
-                {
-                    match parse_code(code) {
-                        Ok(code) => {
-                            manager.join(code, Some(id.to_owned()));
-                            *notice = None;
+                match &profile.code {
+                    Some(code) => {
+                        if ui.button(t.join_button).clicked() {
+                            match parse_code(code) {
+                                Ok(code) => {
+                                    manager.join(code, Some(id.to_owned()));
+                                    *notice = None;
+                                }
+                                Err(error) => *notice = Some(Failure::from(&error)),
+                            }
                         }
-                        Err(error) => *notice = Some(Failure::from(&error)),
                     }
-                }
-                if ui
-                    .add_enabled(!hosted, egui::Button::new(t.host_button))
-                    .clicked()
-                {
-                    *notice = manager.host(id).err().map(|e| Failure::from(&e));
+                    None => {
+                        if ui
+                            .add_enabled(!hosted, egui::Button::new(t.host_button))
+                            .clicked()
+                        {
+                            *notice = manager.host(id).err().map(|e| Failure::from(&e));
+                        }
+                    }
                 }
             },
         );
@@ -164,10 +182,20 @@ impl State {
                 .desired_rows(3)
                 .desired_width(f32::INFINITY),
         );
-        theme::hint(ui, t.optional_code);
-        ui.add(theme::field(&mut editor.code, t.code_placeholder));
+        // Un profil hôte existant n'a pas de code à saisir.
+        if editor.id.is_none() || editor.joined {
+            theme::hint(
+                ui,
+                if editor.joined {
+                    t.host_code
+                } else {
+                    t.optional_code
+                },
+            );
+            ui.add(theme::field(&mut editor.code, t.code_placeholder));
+        }
         // Seul un profil que l'on héberge peut démarrer tout seul.
-        if editor.code.trim().is_empty() {
+        if !editor.joined && editor.code.trim().is_empty() {
             ui.checkbox(&mut editor.autostart, t.autostart);
         }
         let profile = editor.profile();
