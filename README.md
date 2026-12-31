@@ -13,16 +13,17 @@ The [releases](https://github.com/sk2001/Tunnel-Connect/releases) contain one ar
 Windows (`.zip`) and one for Linux (`.tar.gz`), both x86_64. The executables are not
 signed. On Linux, the window needs an X11 or Wayland session with `libxkbcommon-x11`.
 
-Version 2 cannot connect to version 1: the host and every guest must update together.
+Versions 2.x connect to each other. Version 2 cannot connect to version 1: the host and every
+guest must update together.
 
 To publish a version, push a tag:
 
 ```powershell
-git tag v2.0.0
+git tag v2.1.0
 ```
 
 ```powershell
-git push origin v2.0.0
+git push origin v2.1.0
 ```
 
 ## Build
