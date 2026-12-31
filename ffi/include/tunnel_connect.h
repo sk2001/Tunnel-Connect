@@ -52,6 +52,11 @@ void tc_close(tc_instance *instance);
 /* Name of this PC, shown to hosts. */
 int tc_set_machine_name(tc_instance *instance, const char *name);
 
+/* Your own relay server, such as "https://relay.example.com". NULL or "" for
+ * the public iroh relays. Applies to tunnels hosted afterwards; for joined
+ * tunnels, set it before the first tc_join of the instance. */
+int tc_set_relay(tc_instance *instance, const char *url);
+
 /* Creates or updates a profile to host. `ports` is a comma separated list such
  * as "25565/tcp,19132/udp". */
 int tc_save_profile(tc_instance *instance, const char *name, const char *ports);

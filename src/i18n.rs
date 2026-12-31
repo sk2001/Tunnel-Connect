@@ -72,6 +72,7 @@ fn settings_file() -> Option<PathBuf> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
     InvalidCode,
+    InvalidRelay,
     NoRelay,
     PortBusy,
     HostSilent,
@@ -88,6 +89,10 @@ impl Problem {
             Self::InvalidCode => (
                 "Invalid code: copy the whole code again",
                 "Code invalide : recopie-le en entier",
+            ),
+            Self::InvalidRelay => (
+                "Invalid relay address: it starts with https://",
+                "Adresse de relais invalide : elle commence par https://",
             ),
             Self::NoRelay => (
                 "No relay server reachable: check your Internet connection",
@@ -274,6 +279,9 @@ pub struct Texts {
     pub cli_which_profile: &'static str,
     pub cli_background: &'static str,
     pub cli_start_failed: &'static str,
+    pub relay_server: &'static str,
+    pub relay_hint: &'static str,
+    pub relay_public: &'static str,
 }
 
 const EN: Texts = Texts {
@@ -365,6 +373,7 @@ Usage:
   tunnel-connect-cli host <profile>...       host one or more profiles
   tunnel-connect-cli join <code>...          join one or more friends
   tunnel-connect-cli uninstall               remove settings, keys and profiles
+  tunnel-connect-cli relay [<url>|default]   show or choose the relay server
   tunnel-connect-cli log [<profile>]         show the last lines of the log
 For a console that is hosting or joined, from another terminal:
   tunnel-connect-cli status                  tunnels, codes and machines
@@ -395,6 +404,9 @@ Options:
     cli_which_profile: "Several profiles are hosted: give the name.",
     cli_background: "Running in the background. To stop: tunnel-connect-cli stop",
     cli_start_failed: "The background console could not start. See: tunnel-connect-cli log",
+    relay_server: "Relay server",
+    relay_hint: "Empty: public iroh relays. Used by the next tunnels; restart for joined ones.",
+    relay_public: "public iroh relays",
 };
 
 const FR: Texts = Texts {
@@ -486,6 +498,7 @@ Utilisation :
   tunnel-connect-cli host <profil>...        héberger un ou plusieurs profils
   tunnel-connect-cli join <code>...          rejoindre un ou plusieurs amis
   tunnel-connect-cli uninstall               effacer réglages, clés et profils
+  tunnel-connect-cli relay [<url>|default]   voir ou choisir le serveur relais
   tunnel-connect-cli log [<profil>]          afficher la fin du journal
 Pour une console qui héberge ou a rejoint, depuis un autre terminal :
   tunnel-connect-cli status                  tunnels, codes et machines
@@ -516,6 +529,9 @@ Options :
     cli_which_profile: "Plusieurs profils sont hébergés : précise le nom.",
     cli_background: "En arrière-plan. Pour arrêter : tunnel-connect-cli stop",
     cli_start_failed: "La console en arrière-plan n'a pas pu démarrer. Voir : tunnel-connect-cli log",
+    relay_server: "Serveur relais",
+    relay_hint: "Vide : relais publics d'iroh. Sert aux prochains tunnels ; redémarre pour ceux rejoints.",
+    relay_public: "relais publics d'iroh",
 };
 
 #[cfg(test)]

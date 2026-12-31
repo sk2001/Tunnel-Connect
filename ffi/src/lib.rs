@@ -195,6 +195,24 @@ pub unsafe extern "C" fn tc_set_machine_name(
 }
 
 /// # Safety
+/// `instance` est ouvert ; `url` est nul ou une chaîne C.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tc_set_relay(instance: *mut TcInstance, url: *const c_char) -> c_int {
+    guard(ERROR, || {
+        // SAFETY: contrat de la fonction.
+        let instance = unsafe { borrow(instance) }?;
+        let url = if url.is_null() {
+            ""
+        } else {
+            // SAFETY: non nul, contrat de la fonction.
+            unsafe { read(url) }?
+        };
+        instance.manager().store().set_relay(url)?;
+        Ok(OK)
+    })
+}
+
+/// # Safety
 /// `instance` est ouvert ; `name` et `ports` sont des chaînes C.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tc_save_profile(
@@ -434,6 +452,13 @@ mod tests {
             );
 
             assert_eq!(text(tc_status(instance)), r#"{"tunnels":[]}"#);
+            let relay = c"https://relay.example.com";
+            assert_eq!(tc_set_relay(instance, relay.as_ptr()), OK);
+            let saved = Store::new(folder.clone()).settings().relay;
+            assert_eq!(saved.as_deref(), Some("https://relay.example.com/"));
+            assert_eq!(tc_set_relay(instance, c"relay".as_ptr()), ERROR);
+            assert_eq!(tc_set_relay(instance, ptr::null()), OK);
+            assert_eq!(Store::new(folder.clone()).settings().relay, None);
             let order = c"{\"command\":\"stop\",\"tunnel\":7}";
             assert_eq!(tc_command(instance, order.as_ptr()), ERROR);
             assert_eq!(text(tc_last_error()), "unknown tunnel");

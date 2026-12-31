@@ -22,6 +22,9 @@ public sealed partial class TunnelConnect : IDisposable
 
     public void SetMachineName(string name) => Check(Native.tc_set_machine_name(_handle, name));
 
+    // Null or empty: the public iroh relays.
+    public void SetRelay(string? url) => Check(Native.tc_set_relay(_handle, url ?? ""));
+
     public void SaveProfile(string name, params string[] ports) =>
         Check(Native.tc_save_profile(_handle, name, string.Join(',', ports)));
 
@@ -100,6 +103,9 @@ public sealed partial class TunnelConnect : IDisposable
 
         [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
         public static partial int tc_set_machine_name(Handle instance, string name);
+
+        [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int tc_set_relay(Handle instance, string url);
 
         [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
         public static partial int tc_save_profile(Handle instance, string name, string ports);
