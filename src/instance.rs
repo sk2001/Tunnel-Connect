@@ -10,6 +10,8 @@ use std::{
     time::Duration,
 };
 
+use crate::{control, uninstall};
+
 const REQUEST: &str = "show";
 const ANSWER: &str = "tunnel-connect";
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -34,12 +36,31 @@ impl Instance {
             Err(TryLockError::WouldBlock) => return Ok(None),
             Err(TryLockError::Error(error)) => return Err(error),
         }
-        // Le port d'une copie précédente n'a plus de sens.
+        // Le port et le jeton d'une copie précédente n'ont plus de sens.
         fs::remove_file(folder.join("instance.port")).ok();
+        fs::remove_file(folder.join(control::FILE)).ok();
         Ok(Some(Self {
             folder: folder.to_owned(),
             _lock: lock,
         }))
+    }
+
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Efface ce que Tunnel-Connect a écrit. Détenir l'instance garantit
+    /// qu'aucune autre copie ne tourne.
+    pub fn uninstall(self, keep_profiles: bool) -> anyhow::Result<()> {
+        uninstall::remove_system_entries()?;
+        uninstall::remove_files(&self.folder, keep_profiles)?;
+        let folder = self.folder.clone();
+        // Le verrou doit être fermé avant d'effacer son fichier.
+        drop(self);
+        uninstall::remove_file(&folder.join("instance.port"))?;
+        uninstall::remove_file(&folder.join(control::FILE))?;
+        uninstall::remove_file(&folder.join("instance.lock"))?;
+        uninstall::remove_empty_folder(&folder)
     }
 
     /// Appelle `show` quand une autre copie demande à voir la fenêtre.

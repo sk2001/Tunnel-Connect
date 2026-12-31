@@ -114,6 +114,20 @@ the machines and the errors, in UTC. Codes and keys are masked, but it contains 
 names and PC names: read it before sending it to someone. Above 1 MB it starts again, and
 the previous one is kept as `tunnel-connect.log.old`.
 
+## Uninstall
+
+Tunnel-Connect has no installer. Click "Uninstall…" in the "Options" tab, or run:
+
+```powershell
+.\tunnel-connect-cli.exe uninstall
+```
+
+Close the other copies first. After a confirmation, it deletes its settings, keys, bans,
+logs and profiles, and on Windows its two registry entries (notifications and "Start with
+Windows"). Keys cannot be recovered: the codes you shared stop working. To keep the
+profiles, tick "Keep my profiles" or add `--keep-profiles`. Files that Tunnel-Connect did not
+create are left in place. Then delete the program folder yourself.
+
 ## Codes
 
 A hosted profile keeps the same code from one time to the next. "New code" replaces it:
@@ -146,7 +160,23 @@ While it hosts, type a command and press Enter:
 | `unban <machine>` | Lift the ban |
 
 `<machine>` is the PC name, or the start (4 characters or more) of the identifier shown in
-parentheses. Changing the code alone, or the code of a joined tunnel, is only in the window.
+parentheses. `new-code [profile]` changes the code and `stop` ends the program. Changing the
+code of a joined tunnel is only in the window.
+
+### Background
+
+Add `--background` (or `-b`) to `host` or `join`: the console shows the code or the address,
+then gives the terminal back while the tunnels keep running.
+
+```powershell
+.\target\release\tunnel-connect-cli.exe host "My server" --background
+```
+
+From another terminal, `status`, `new-code [profile]`, `kick`, `ban`, `unban <machine>` and
+`stop` reach the running console. `new-code` needs the name if several profiles are hosted.
+`log [profile]` shows the last lines of the log, even when nothing runs. These commands cannot
+drive the window. They go through a local connection that requires a token kept in the
+settings folder. Tunnels do not restart after you sign out or reboot.
 
 ```powershell
 .\target\release\tunnel-connect-cli.exe list

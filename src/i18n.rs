@@ -61,8 +61,11 @@ impl Lang {
     }
 }
 
+/// Le fichier qui retient la langue, dans le dossier de réglages.
+pub(crate) const FILE: &str = "language";
+
 fn settings_file() -> Option<PathBuf> {
-    Some(config::dir()?.join("language"))
+    Some(config::dir()?.join(FILE))
 }
 
 /// Problème que l'utilisateur doit comprendre, traduit à l'affichage.
@@ -254,6 +257,23 @@ pub struct Texts {
     pub cli_usage: &'static str,
     pub cli_stop: &'static str,
     pub cli_error: &'static str,
+    pub uninstall: &'static str,
+    pub uninstall_question: &'static str,
+    pub uninstall_detail: &'static str,
+    pub keep_profiles: &'static str,
+    pub uninstalled: &'static str,
+    pub uninstall_left: &'static str,
+    pub cli_confirm: &'static str,
+    pub cli_yes: &'static str,
+    pub cli_cancelled: &'static str,
+    pub cli_not_running: &'static str,
+    pub cli_window_running: &'static str,
+    pub cli_no_tunnel: &'static str,
+    pub cli_stopped: &'static str,
+    pub cli_new_code: &'static str,
+    pub cli_which_profile: &'static str,
+    pub cli_background: &'static str,
+    pub cli_start_failed: &'static str,
 }
 
 const EN: Texts = Texts {
@@ -336,7 +356,7 @@ const EN: Texts = Texts {
     machine_arrived: "Machine connected",
     update_available: "New version available",
     download: "Download",
-    cli_commands: "Commands: machines, kick <machine>, ban <machine> [new-code], unban <machine>",
+    cli_commands: "Commands: machines, kick <machine>, ban <machine> [new-code], unban <machine>, new-code [profile], stop",
     cli_unknown_machine: "Unknown machine",
     cli_ambiguous: "Several machines match: use the identifier",
     cli_usage: "\
@@ -344,11 +364,37 @@ Usage:
   tunnel-connect-cli list                    list the profiles
   tunnel-connect-cli host <profile>...       host one or more profiles
   tunnel-connect-cli join <code>...          join one or more friends
+  tunnel-connect-cli uninstall               remove settings, keys and profiles
+  tunnel-connect-cli log [<profile>]         show the last lines of the log
+For a console that is hosting or joined, from another terminal:
+  tunnel-connect-cli status                  tunnels, codes and machines
+  tunnel-connect-cli new-code [<profile>]    change the code of a hosted profile
+  tunnel-connect-cli kick|ban|unban <machine>
+  tunnel-connect-cli stop                    stop all tunnels
 Options:
+  -b, --background                           with host or join, give the terminal back
+  --keep-profiles                            with uninstall, keep the profiles
   --lang <en|fr>                             choose and remember the language
   -V, --version                              show the version",
     cli_stop: "Press Ctrl+C to stop.",
     cli_error: "Error:",
+    uninstall: "Uninstall",
+    uninstall_question: "Uninstall Tunnel-Connect?",
+    uninstall_detail: "Settings, keys, bans and logs are deleted for good: the codes you shared stop working.",
+    keep_profiles: "Keep my profiles",
+    uninstalled: "Uninstalled. To finish, delete the program:",
+    uninstall_left: "Files remain in:",
+    cli_confirm: "Type \"yes\" to continue:",
+    cli_yes: "yes",
+    cli_cancelled: "Cancelled: nothing was deleted.",
+    cli_not_running: "No console is running.",
+    cli_window_running: "Another copy is running (window or console): it cannot receive this command.",
+    cli_no_tunnel: "No hosted profile with this name.",
+    cli_stopped: "Stopped.",
+    cli_new_code: "New code requested.",
+    cli_which_profile: "Several profiles are hosted: give the name.",
+    cli_background: "Running in the background. To stop: tunnel-connect-cli stop",
+    cli_start_failed: "The background console could not start. See: tunnel-connect-cli log",
 };
 
 const FR: Texts = Texts {
@@ -431,7 +477,7 @@ const FR: Texts = Texts {
     machine_arrived: "Machine connectée",
     update_available: "Nouvelle version disponible",
     download: "Télécharger",
-    cli_commands: "Commandes : machines, kick <machine>, ban <machine> [new-code], unban <machine>",
+    cli_commands: "Commandes : machines, kick <machine>, ban <machine> [new-code], unban <machine>, new-code [profil], stop",
     cli_unknown_machine: "Machine inconnue",
     cli_ambiguous: "Plusieurs machines correspondent : utilise l'identifiant",
     cli_usage: "\
@@ -439,11 +485,37 @@ Utilisation :
   tunnel-connect-cli list                    lister les profils
   tunnel-connect-cli host <profil>...        héberger un ou plusieurs profils
   tunnel-connect-cli join <code>...          rejoindre un ou plusieurs amis
+  tunnel-connect-cli uninstall               effacer réglages, clés et profils
+  tunnel-connect-cli log [<profil>]          afficher la fin du journal
+Pour une console qui héberge ou a rejoint, depuis un autre terminal :
+  tunnel-connect-cli status                  tunnels, codes et machines
+  tunnel-connect-cli new-code [<profil>]     changer le code d'un profil hébergé
+  tunnel-connect-cli kick|ban|unban <machine>
+  tunnel-connect-cli stop                    arrêter tous les tunnels
 Options :
+  -b, --background                           avec host ou join, rendre le terminal
+  --keep-profiles                            avec uninstall, garder les profils
   --lang <en|fr>                             choisir et retenir la langue
   -V, --version                              afficher la version",
     cli_stop: "Ctrl+C pour arrêter.",
     cli_error: "Erreur :",
+    uninstall: "Désinstaller",
+    uninstall_question: "Désinstaller Tunnel-Connect ?",
+    uninstall_detail: "Les réglages, les clés, les bans et les journaux sont effacés définitivement : les codes partagés ne fonctionneront plus.",
+    keep_profiles: "Garder mes profils",
+    uninstalled: "Désinstallation terminée. Pour finir, supprime le programme :",
+    uninstall_left: "Des fichiers restent dans :",
+    cli_confirm: "Tape « oui » pour continuer :",
+    cli_yes: "oui",
+    cli_cancelled: "Annulé : rien n'a été effacé.",
+    cli_not_running: "Aucune console ne tourne.",
+    cli_window_running: "Une autre copie tourne (fenêtre ou console) : elle ne peut pas recevoir cette commande.",
+    cli_no_tunnel: "Aucun profil hébergé de ce nom.",
+    cli_stopped: "Arrêté.",
+    cli_new_code: "Nouveau code demandé.",
+    cli_which_profile: "Plusieurs profils sont hébergés : précise le nom.",
+    cli_background: "En arrière-plan. Pour arrêter : tunnel-connect-cli stop",
+    cli_start_failed: "La console en arrière-plan n'a pas pu démarrer. Voir : tunnel-connect-cli log",
 };
 
 #[cfg(test)]

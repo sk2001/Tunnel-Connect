@@ -45,7 +45,10 @@ mod windows {
         Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
         menu::{Menu, MenuEvent, MenuItem},
     };
-    use tunnel_connect::i18n::Texts;
+    use tunnel_connect::{
+        i18n::Texts,
+        uninstall::{APP_ID, RUN_KEY, RUN_NAME},
+    };
     use windows_registry::CURRENT_USER;
     use windows_sys::Win32::{
         Foundation::HWND,
@@ -111,9 +114,6 @@ mod windows {
         }
     }
 
-    const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    const RUN_NAME: &str = "Tunnel-Connect";
-
     fn login_command() -> anyhow::Result<String> {
         let executable = std::env::current_exe()?;
         Ok(format!("\"{}\" --minimized", executable.display()))
@@ -140,8 +140,6 @@ mod windows {
     /// Les notifications de Windows. Un programme sans installateur doit
     /// d'abord déclarer son nom dans le registre.
     pub struct Notifier;
-
-    const APP_ID: &str = "TunnelConnect.App";
 
     impl Notifier {
         pub fn register(settings: &Path, image: &[u8]) -> anyhow::Result<Self> {
