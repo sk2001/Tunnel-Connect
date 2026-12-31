@@ -13,6 +13,14 @@ The [releases](https://github.com/sk2001/Tunnel-Connect/releases) contain one ar
 Windows (`.zip`) and one for Linux (`.tar.gz`), both x86_64. The executables are not
 signed. On Linux, the window needs an X11 or Wayland session with `libxkbcommon-x11`.
 
+The archives of the versions after 2.2.0 have a provenance attestation: it shows that they
+were built by the release workflow of this repository. To check a download with the
+[GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify tunnel-connect-windows-x86_64.zip --repo sk2001/Tunnel-Connect
+```
+
 Versions 2.x connect to each other. Version 2 cannot connect to version 1: the host and every
 guest must update together.
 
