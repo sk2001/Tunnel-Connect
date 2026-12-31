@@ -5,6 +5,7 @@
 
 mod desktop;
 mod ui;
+mod update;
 
 use std::sync::Arc;
 
@@ -12,9 +13,16 @@ use eframe::egui;
 use tokio::runtime::Runtime;
 use tunnel_connect::{Instance, Manager, Network, i18n::Lang, profile::Store};
 
+const IMAGE: &[u8] = include_bytes!("../assets/tunnel-connect.png");
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Lancement à l'ouverture de la session : la fenêtre reste cachée.
+    let minimized = std::env::args().any(|arg| arg == "--minimized");
     let store = Store::open()?;
     let Some(instance) = Instance::acquire(store.root())? else {
+        if minimized {
+            return Ok(());
+        }
         // Une copie tourne déjà : on lui demande de se montrer.
         #[cfg(windows)]
         desktop::allow_foreground();
@@ -24,11 +32,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     };
     let runtime = Runtime::new()?;
-    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/tunnel-connect.png"))?;
+    let icon = eframe::icon_data::from_png_bytes(IMAGE)?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([760.0, 720.0])
             .with_min_inner_size([420.0, 480.0])
+            .with_active(!minimized)
             .with_icon(icon.clone()),
         ..Default::default()
     };
@@ -45,16 +54,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Err(error) = instance.listen(move || asked.show()) {
                 store.log(&format!("instance: {error}"));
             }
-            let manager = Manager::new(
+            let updates = update::Found::default();
+            if store.settings().check_updates {
+                update::check(runtime.handle(), updates.clone(), context.clone());
+            }
+            #[cfg(windows)]
+            let notifications = notifications(&store, window.clone());
+            #[allow(unused_mut)]
+            let mut manager = Manager::new(
                 runtime.handle().clone(),
                 store,
                 Network::Public,
                 Arc::new(move || context.request_repaint()),
             );
-            Ok(Box::new(ui::App::new(runtime, manager, window, &icon)))
+            #[cfg(windows)]
+            if let Some(arrived) = notifications {
+                manager.on_arrival(arrived);
+            }
+            Ok(Box::new(ui::App::new(
+                runtime, manager, window, &icon, updates, minimized,
+            )))
         }),
     )?;
     Ok(())
+}
+
+/// Prévient quand une machine se connecte et que la fenêtre n'est pas devant.
+#[cfg(windows)]
+fn notifications(store: &Store, window: desktop::Window) -> Option<tunnel_connect::Arrivals> {
+    let notifier = desktop::Notifier::register(store.root(), IMAGE)
+        .map_err(|error| store.log(&format!("notifications: {error}")))
+        .ok()?;
+    let store = store.clone();
+    Some(Arc::new(move |tunnel: &str, machine: &str| {
+        if !store.settings().notify || window.is_foreground() {
+            return;
+        }
+        let title = Lang::load().texts().machine_arrived;
+        if let Err(error) = notifier.show(title, &format!("{machine} → {tunnel}")) {
+            store.log(&format!("notifications: {error}"));
+        }
+    }))
 }
 
 /// Quand la copie qui tourne n'a pas de fenêtre à montrer (version console).

@@ -33,6 +33,7 @@ use crate::{
 /// Échanges UDP simultanés au plus par machine.
 const MAX_FLOWS: usize = 256;
 const FLOW_IDLE: Duration = Duration::from_secs(60);
+const RETRY_DELAY: Duration = Duration::from_secs(15);
 
 /// Une machine qui vient de se présenter.
 struct Arrival {
@@ -77,21 +78,37 @@ pub async fn run(
     board: Board,
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) {
-    let (events, mut received) = mpsc::unbounded_channel();
-    let started = tokio::select! {
-        started = Host::start(store, network, id, board.clone(), events) => started,
-        () = stop_requested(&mut commands) => return,
-    };
-    let mut host = match started {
-        Ok(host) => host,
-        Err(error) => {
-            board.update(|s| {
-                s.status = Status::Failed;
-                s.notice = Some(Failure::from(&error));
-            });
+    // Sans réseau, par exemple à l'ouverture de la session Windows, on réessaie.
+    let (mut host, mut received) = loop {
+        let (events, received) = mpsc::unbounded_channel();
+        let start = Host::start(
+            store.clone(),
+            network.clone(),
+            id.clone(),
+            board.clone(),
+            events,
+        );
+        let started = tokio::select! {
+            started = start => started,
+            () = stop_requested(&mut commands) => return,
+        };
+        let error = match started {
+            Ok(host) => break (host, received),
+            Err(error) => error,
+        };
+        board.update(|s| {
+            s.status = Status::Failed;
+            s.notice = Some(Failure::from(&error));
+        });
+        if error.downcast_ref::<Problem>() != Some(&Problem::NoRelay) {
             stop_requested(&mut commands).await;
             return;
         }
+        tokio::select! {
+            () = tokio::time::sleep(RETRY_DELAY) => {}
+            () = stop_requested(&mut commands) => return,
+        }
+        board.update(|s| s.status = Status::Starting);
     };
 
     let mut ticker = interval(Duration::from_secs(1));

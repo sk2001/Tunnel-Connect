@@ -3,9 +3,9 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, bail};
-use tokio::{runtime::Handle, time::interval};
+use tokio::{runtime::Handle, sync::mpsc, time::interval};
 use tunnel_connect::{
-    Instance, Manager, Network, PeerStatus, Role, Snapshot, Status,
+    Command, Instance, Manager, Network, PeerStatus, Role, Snapshot, Status,
     i18n::{Failure, Lang},
     parse_code,
     profile::Store,
@@ -106,6 +106,22 @@ async fn run(lang: &mut Lang) -> Result<()> {
     }
 
     println!("{}", lang.texts().cli_stop);
+    let hosting = manager
+        .snapshots()
+        .iter()
+        .any(|(_, snapshot)| snapshot.role == Role::Host);
+    if hosting {
+        println!("{}", lang.texts().cli_commands);
+    }
+    // La lecture du clavier bloque : elle a son propre fil.
+    let (typed, mut lines) = mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(std::result::Result::ok) {
+            if typed.send(line).is_err() {
+                break;
+            }
+        }
+    });
     let mut shown = HashMap::new();
     let mut ticker = interval(Duration::from_millis(500));
     let stop = tokio::signal::ctrl_c();
@@ -114,6 +130,8 @@ async fn run(lang: &mut Lang) -> Result<()> {
         tokio::select! {
             _ = &mut stop => break,
             _ = ticker.tick() => {}
+            // Fin de l'entrée : la branche s'éteint, les tunnels continuent.
+            Some(line) = lines.recv() => interpret(*lang, &mut manager, &line),
         }
         for (number, snapshot) in manager.snapshots() {
             let text = describe(*lang, &snapshot);
@@ -125,6 +143,99 @@ async fn run(lang: &mut Lang) -> Result<()> {
     }
     Manager::shutdown(manager).await;
     Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Action<'a> {
+    Machines,
+    Kick(&'a str),
+    Ban(&'a str, bool),
+    Unban(&'a str),
+}
+
+/// Le nom d'une machine peut contenir des espaces.
+fn parse_action(line: &str) -> Option<Action<'_>> {
+    let line = line.trim();
+    let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let rest = rest.trim();
+    match verb {
+        "machines" if rest.is_empty() => Some(Action::Machines),
+        "kick" if !rest.is_empty() => Some(Action::Kick(rest)),
+        "unban" if !rest.is_empty() => Some(Action::Unban(rest)),
+        "ban" if !rest.is_empty() => Some(match rest.strip_suffix(" new-code") {
+            Some(machine) => Action::Ban(machine.trim(), true),
+            None => Action::Ban(rest, false),
+        }),
+        _ => None,
+    }
+}
+
+/// Le nom exact, sans tenir compte de la casse, ou le début de l'identifiant.
+fn matches(wanted: &str, id: &str, name: &str) -> bool {
+    name.eq_ignore_ascii_case(wanted) || (wanted.len() >= 4 && id.starts_with(wanted))
+}
+
+fn interpret(lang: Lang, manager: &mut Manager, line: &str) {
+    let t = lang.texts();
+    let Some(action) = parse_action(line) else {
+        if !line.trim().is_empty() {
+            println!("{}", t.cli_commands);
+        }
+        return;
+    };
+    let tunnels = manager.snapshots();
+    let (wanted, banned) = match action {
+        Action::Machines => {
+            for (_, snapshot) in &tunnels {
+                println!("{}", describe(lang, snapshot));
+                for banned in &snapshot.banned {
+                    let id = short(&banned.id);
+                    println!("  {} ({id}): {}", banned.name, t.host_banned);
+                }
+            }
+            return;
+        }
+        Action::Unban(wanted) => (wanted, true),
+        Action::Kick(wanted) | Action::Ban(wanted, _) => (wanted, false),
+    };
+    // Chaque machine trouvée, avec son tunnel.
+    let found: Vec<(u64, String)> = tunnels
+        .iter()
+        .flat_map(|(number, snapshot)| {
+            let machines: Vec<(&str, &str)> = if banned {
+                let list = snapshot.banned.iter();
+                list.map(|b| (b.id.as_str(), b.name.as_str())).collect()
+            } else {
+                let list = snapshot.peers.iter();
+                list.map(|p| (p.id.as_str(), p.name.as_str())).collect()
+            };
+            machines
+                .into_iter()
+                .filter(|(id, name)| matches(wanted, id, name))
+                .map(|(id, _)| (*number, id.to_owned()))
+        })
+        .collect();
+    let Some((_, first)) = found.first() else {
+        println!("{}: {wanted}", t.cli_unknown_machine);
+        return;
+    };
+    if found.iter().any(|(_, id)| id != first) {
+        println!("{}", t.cli_ambiguous);
+        return;
+    }
+    for (number, id) in found {
+        let command = match action {
+            Action::Kick(_) => Command::Kick(id),
+            Action::Ban(_, renew) => Command::Ban { id, renew },
+            Action::Unban(_) => Command::Unban(id),
+            Action::Machines => continue,
+        };
+        manager.command(number, command);
+    }
+}
+
+fn short(id: &str) -> String {
+    id.chars().take(8).collect()
 }
 
 /// Ce qui vaut la peine d'être réaffiché quand il change.
@@ -157,10 +268,29 @@ fn describe(lang: Lang, snapshot: &Snapshot) -> String {
             PeerStatus::Kicked => t.kicked,
             PeerStatus::Banned => t.host_banned,
         };
-        text += &format!("\n  {}: {status}", peer.name);
+        text += &format!("\n  {} ({}): {status}", peer.name, short(&peer.id));
     }
     if let Some(notice) = &snapshot.notice {
         text += &format!("\n  {}", notice.text(lang));
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_commands() {
+        assert_eq!(parse_action("kick My PC"), Some(Action::Kick("My PC")));
+        assert_eq!(parse_action("ban ab12"), Some(Action::Ban("ab12", false)));
+        assert_eq!(
+            parse_action(" ban My PC new-code "),
+            Some(Action::Ban("My PC", true))
+        );
+        assert_eq!(parse_action("kick"), None);
+        assert!(matches("my pc", "ab12cd", "My PC"));
+        assert!(matches("ab12", "ab12cd", "x"));
+        assert!(!matches("ab1", "ab12cd", "x"));
+    }
 }

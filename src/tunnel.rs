@@ -206,6 +206,24 @@ pub enum Command {
     Reconnect,
 }
 
+/// Les machines qui viennent de se connecter.
+fn arrivals(before: &Snapshot, after: &Snapshot) -> Vec<String> {
+    let connected = |peer: &&Peer| peer.status == PeerStatus::Connected;
+    after
+        .peers
+        .iter()
+        .filter(connected)
+        .filter(|peer| {
+            !before
+                .peers
+                .iter()
+                .filter(connected)
+                .any(|old| old.id == peer.id)
+        })
+        .map(|peer| peer.name.clone())
+        .collect()
+}
+
 /// Ce qui mérite une ligne de journal entre deux états.
 fn changes(before: &Snapshot, after: &Snapshot) -> Vec<String> {
     let title = &after.title;
@@ -242,14 +260,24 @@ pub struct Board {
     snapshot: Arc<Mutex<Snapshot>>,
     changed: Arc<dyn Fn() + Send + Sync>,
     store: Store,
+    arrived: Arrivals,
 }
 
+/// Appelé avec le nom du tunnel et celui de la machine qui s'y connecte.
+pub type Arrivals = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
 impl Board {
-    pub fn new(snapshot: Snapshot, changed: Arc<dyn Fn() + Send + Sync>, store: Store) -> Self {
+    pub fn new(
+        snapshot: Snapshot,
+        changed: Arc<dyn Fn() + Send + Sync>,
+        store: Store,
+        arrived: Arrivals,
+    ) -> Self {
         Self {
             snapshot: Arc::new(Mutex::new(snapshot)),
             changed,
             store,
+            arrived,
         }
     }
 
@@ -258,14 +286,21 @@ impl Board {
     }
 
     pub fn update(&self, change: impl FnOnce(&mut Snapshot)) {
-        let lines = {
+        let (lines, title, arrivals) = {
             let mut snapshot = self.lock();
             let before = snapshot.clone();
             change(&mut snapshot);
-            changes(&before, &snapshot)
+            (
+                changes(&before, &snapshot),
+                snapshot.title.clone(),
+                arrivals(&before, &snapshot),
+            )
         };
         for line in lines {
             self.store.log(&line);
+        }
+        for machine in arrivals {
+            (self.arrived)(&title, &machine);
         }
         (self.changed)();
     }

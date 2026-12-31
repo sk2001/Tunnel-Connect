@@ -196,6 +196,25 @@ fn decode(text: &str) -> Result<SecretKey> {
     Ok(SecretKey::from_bytes(&bytes))
 }
 
+/// Les options de l'application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// Prévenir quand une machine se connecte.
+    pub notify: bool,
+    /// Chercher une nouvelle version à l'ouverture.
+    pub check_updates: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            notify: true,
+            check_updates: true,
+        }
+    }
+}
+
 /// Les fichiers d'une installation.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -219,6 +238,20 @@ impl Store {
     /// rien interrompre.
     pub fn log(&self, message: &str) {
         crate::journal::append(&self.root, message).ok();
+    }
+
+    /// Un fichier absent ou illisible vaut les réglages par défaut.
+    pub fn settings(&self) -> Settings {
+        fs::read_to_string(self.root.join("settings.yaml"))
+            .ok()
+            .and_then(|text| serde_yaml_ng::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_settings(&self, settings: Settings) -> Result<()> {
+        let yaml = serde_yaml_ng::to_string(&settings)?;
+        config::write(&self.root.join("settings.yaml"), yaml.as_bytes())?;
+        Ok(())
     }
 
     pub fn profiles_dir(&self) -> PathBuf {

@@ -4,7 +4,7 @@
 
 use eframe::egui;
 #[cfg(windows)]
-pub use windows::{Tray, allow_foreground};
+pub use windows::{Notifier, Tray, allow_foreground, set_start_at_login, starts_at_login};
 
 /// La fenêtre, pilotable depuis un autre fil et même lorsqu'elle est cachée.
 #[derive(Clone)]
@@ -36,20 +36,22 @@ impl Window {
 
 #[cfg(windows)]
 mod windows {
-    use std::sync::Arc;
+    use std::{path::Path, sync::Arc};
 
     use eframe::egui::{self, IconData};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use tauri_winrt_notification::Toast;
     use tray_icon::{
         Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
         menu::{Menu, MenuEvent, MenuItem},
     };
     use tunnel_connect::i18n::Texts;
+    use windows_registry::CURRENT_USER;
     use windows_sys::Win32::{
         Foundation::HWND,
         UI::WindowsAndMessaging::{
-            ASFW_ANY, AllowSetForegroundWindow, IsIconic, SW_HIDE, SW_RESTORE, SW_SHOW,
-            SetForegroundWindow, ShowWindow,
+            ASFW_ANY, AllowSetForegroundWindow, GetForegroundWindow, IsIconic, SW_HIDE, SW_RESTORE,
+            SW_SHOW, SetForegroundWindow, ShowWindow,
         },
     };
 
@@ -94,11 +96,67 @@ mod windows {
             self.context.request_repaint();
         }
 
+        /// L'utilisateur regarde déjà la fenêtre.
+        pub fn is_foreground(&self) -> bool {
+            // SAFETY: aucun pointeur n'est passé.
+            let front = unsafe { GetForegroundWindow() };
+            self.handle == Some(front as isize)
+        }
+
         fn hide(&self) {
             if let Some(handle) = self.handle {
                 // SAFETY: voir `show`.
                 unsafe { ShowWindow(handle as HWND, SW_HIDE) };
             }
+        }
+    }
+
+    const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    const RUN_NAME: &str = "Tunnel-Connect";
+
+    fn login_command() -> anyhow::Result<String> {
+        let executable = std::env::current_exe()?;
+        Ok(format!("\"{}\" --minimized", executable.display()))
+    }
+
+    /// Faux aussi quand l'entrée vise un exécutable déplacé depuis.
+    pub fn starts_at_login() -> bool {
+        let registered = CURRENT_USER
+            .open(RUN_KEY)
+            .and_then(|key| key.get_string(RUN_NAME));
+        matches!((registered, login_command()), (Ok(a), Ok(b)) if a == b)
+    }
+
+    pub fn set_start_at_login(wanted: bool) -> anyhow::Result<()> {
+        let key = CURRENT_USER.create(RUN_KEY)?;
+        if wanted {
+            key.set_string(RUN_NAME, login_command()?)?;
+        } else {
+            key.remove_value(RUN_NAME)?;
+        }
+        Ok(())
+    }
+
+    /// Les notifications de Windows. Un programme sans installateur doit
+    /// d'abord déclarer son nom dans le registre.
+    pub struct Notifier;
+
+    const APP_ID: &str = "TunnelConnect.App";
+
+    impl Notifier {
+        pub fn register(settings: &Path, image: &[u8]) -> anyhow::Result<Self> {
+            let icon = settings.join("icon.png");
+            std::fs::create_dir_all(settings)?;
+            std::fs::write(&icon, image)?;
+            let key = CURRENT_USER.create(format!(r"Software\Classes\AppUserModelId\{APP_ID}"))?;
+            key.set_string("DisplayName", "Tunnel-Connect")?;
+            key.set_string("IconUri", icon.display().to_string())?;
+            Ok(Self)
+        }
+
+        pub fn show(&self, title: &str, body: &str) -> anyhow::Result<()> {
+            Toast::new(APP_ID).title(title).text1(body).show()?;
+            Ok(())
         }
     }
 
