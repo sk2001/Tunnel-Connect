@@ -48,9 +48,9 @@ python tools/third_party_licenses.py
 Set the version in `Cargo.toml` (`workspace.package`), then push a tag:
 
 ```powershell
-git tag v2.1.2
+git tag v2.2.0
 ```
 
 ```powershell
-git push origin v2.1.2
+git push origin v2.2.0
 ```
