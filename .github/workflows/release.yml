@@ -21,7 +21,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   # En parallèle des tests ; la publication attend les deux.
+  # Un commit « Passe à la version » sur main ne construit rien : son tag le fait.
   build:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'Passe à la version')
     strategy:
       matrix:
         include:
@@ -81,6 +83,7 @@ jobs:
 
   # La bibliothèque native, dans ses propres archives.
   library:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'Passe à la version')
     strategy:
       matrix:
         include:
