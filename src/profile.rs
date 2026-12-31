@@ -87,6 +87,9 @@ pub struct Profile {
     /// Code de l'hôte, pour un profil que l'on rejoint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// Héberger ce profil dès l'ouverture de l'application.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub autostart: bool,
 }
 
 impl Profile {
@@ -206,6 +209,16 @@ impl Store {
 
     pub fn open() -> Result<Self> {
         config::dir().map(Self::new).context("no settings folder")
+    }
+
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
+    /// Ajoute une ligne au journal. Un journal impossible à écrire ne doit
+    /// rien interrompre.
+    pub fn log(&self, message: &str) {
+        crate::journal::append(&self.root, message).ok();
     }
 
     pub fn profiles_dir(&self) -> PathBuf {
@@ -415,6 +428,7 @@ mod tests {
             name: "My server".to_owned(),
             ports: vec!["4000/tcp".parse().unwrap()],
             code: None,
+            autostart: true,
         };
 
         let first = store.create(&profile).unwrap();

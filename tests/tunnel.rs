@@ -126,6 +126,7 @@ async fn scenario() {
             format!("{port}/udp").parse().unwrap(),
         ],
         code: None,
+        autostart: false,
     };
     let id = host.store().create(&profile).unwrap();
     let hosting = host.host(&id).unwrap();

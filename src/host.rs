@@ -155,8 +155,9 @@ impl Host {
         for key in host.state.old_keys() {
             host.listen(key).await?;
         }
-        host.board.update(|s| s.status = Status::Ready);
+        // Le code doit être publié avant d'annoncer que l'hôte est prêt.
         host.publish();
+        host.board.update(|s| s.status = Status::Ready);
         Ok(host)
     }
 
@@ -173,6 +174,11 @@ impl Host {
 
     fn save(&self) -> Result<()> {
         self.store.save_host_state(&self.id, &self.state)
+    }
+
+    fn log(&self, message: &str) {
+        self.store
+            .log(&format!("[{}] {message}", self.profile.name));
     }
 
     fn warn(&self, failure: Failure) {
@@ -215,12 +221,14 @@ impl Host {
         let id = connection.remote_id().to_string();
         if self.state.banned.iter().any(|banned| banned.id == id) {
             connection.close(BANNED, b"banned");
+            self.log("banned machine refused");
             return Ok(());
         }
         if used != self.code()? {
             // Seuls les amis déjà connus apprennent le nouveau code.
             if !self.state.known.contains(&id) {
                 connection.close(STOPPED, b"unknown code");
+                self.log("unknown machine refused: it used an old code");
                 return Ok(());
             }
             let code = self.code()?;

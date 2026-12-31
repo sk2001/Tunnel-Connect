@@ -230,6 +230,15 @@ pub struct Texts {
     pub ban_question: &'static str,
     pub ban_renew: &'static str,
     pub host_banned: &'static str,
+    pub autostart: &'static str,
+    pub autostart_mark: &'static str,
+    pub open_window: &'static str,
+    pub quit: &'static str,
+    pub quit_question: &'static str,
+    pub connected_machines: &'static str,
+    pub to_tray: &'static str,
+    pub log: &'static str,
+    pub already_running: &'static str,
     pub cli_usage: &'static str,
     pub cli_stop: &'static str,
     pub cli_error: &'static str,
@@ -297,13 +306,23 @@ const EN: Texts = Texts {
     ban_question: "Ban this machine?",
     ban_renew: "Also change the code (recommended)",
     host_banned: "banned",
+    autostart: "Host when the application opens",
+    autostart_mark: "starts automatically",
+    open_window: "Open",
+    quit: "Quit",
+    quit_question: "Quitting cuts the active tunnels. Quit?",
+    connected_machines: "Connected machines",
+    to_tray: "Minimize to tray",
+    log: "Log",
+    already_running: "Tunnel-Connect is already running on this PC",
     cli_usage: "\
 Usage:
   tunnel-connect-cli list                    list the profiles
   tunnel-connect-cli host <profile>...       host one or more profiles
   tunnel-connect-cli join <code>...          join one or more friends
 Options:
-  --lang <en|fr>                             choose and remember the language",
+  --lang <en|fr>                             choose and remember the language
+  -V, --version                              show the version",
     cli_stop: "Press Ctrl+C to stop.",
     cli_error: "Error:",
 };
@@ -370,13 +389,23 @@ const FR: Texts = Texts {
     ban_question: "Bannir cette machine ?",
     ban_renew: "Changer aussi le code (recommandé)",
     host_banned: "banni",
+    autostart: "Héberger à l'ouverture de l'application",
+    autostart_mark: "démarrage auto",
+    open_window: "Ouvrir",
+    quit: "Quitter",
+    quit_question: "Quitter coupera les tunnels actifs. Quitter ?",
+    connected_machines: "Machines connectées",
+    to_tray: "Réduire dans la zone de notification",
+    log: "Journal",
+    already_running: "Tunnel-Connect est déjà ouvert sur ce PC",
     cli_usage: "\
 Utilisation :
   tunnel-connect-cli list                    lister les profils
   tunnel-connect-cli host <profil>...        héberger un ou plusieurs profils
   tunnel-connect-cli join <code>...          rejoindre un ou plusieurs amis
 Options :
-  --lang <en|fr>                             choisir et retenir la langue",
+  --lang <en|fr>                             choisir et retenir la langue
+  -V, --version                              afficher la version",
     cli_stop: "Ctrl+C pour arrêter.",
     cli_error: "Erreur :",
 };

@@ -26,7 +26,26 @@ serde_json = "1.0.157"
 serde_yaml_ng = "0.10.0"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 
+# Icône et informations de version dans l'exécutable Windows.
+[build-dependencies]
+winresource = "0.1"
+
+# Icône de la zone de notification et fenêtre cachée.
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+tray-icon = { version = "0.29", default-features = false }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 # Réglages par défaut de winit sous Linux (dont les décorations Wayland),
 # qu'eframe n'active plus sans ses propres réglages par défaut.
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = "0.30"
+
+# Exécutables distribués plus petits, au prix d'une compilation plus longue.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

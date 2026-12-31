@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use anyhow::{Context, Result, bail};
 use tokio::{runtime::Handle, time::interval};
 use tunnel_connect::{
-    Manager, Network, PeerStatus, Role, Snapshot, Status,
+    Instance, Manager, Network, PeerStatus, Role, Snapshot, Status,
     i18n::{Failure, Lang},
     parse_code,
     profile::Store,
@@ -48,6 +48,10 @@ async fn run(lang: &mut Lang) -> Result<()> {
                 println!("{}", lang.texts().cli_usage);
                 return Ok(());
             }
+            "-V" | "--version" => {
+                println!("tunnel-connect-cli {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
             other => match &mut mode {
                 Some(Mode::Host(values) | Mode::Join(values)) => values.push(other.to_owned()),
                 _ => bail!("{other}\n{}", lang.texts().cli_usage),
@@ -56,6 +60,13 @@ async fn run(lang: &mut Lang) -> Result<()> {
     }
 
     let store = Store::open()?;
+    // La liste se lit sans risque ; héberger ou rejoindre utilise l'identité.
+    let _instance = match mode {
+        Some(Mode::Host(_) | Mode::Join(_)) => {
+            Some(Instance::acquire(store.root())?.context(lang.texts().already_running)?)
+        }
+        _ => None,
+    };
     let mut manager = Manager::new(
         Handle::current(),
         store.clone(),
