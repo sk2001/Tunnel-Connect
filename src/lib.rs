@@ -16,5 +16,5 @@ pub use instance::Instance;
 pub use journal::FILE as LOG_FILE;
 pub use manager::Manager;
 pub use tunnel::{
-    Command, Network, Path, Peer, PeerStatus, Role, Snapshot, Status, Traffic, parse_code,
+    Arrivals, Command, Network, Path, Peer, PeerStatus, Role, Snapshot, Status, Traffic, parse_code,
 };

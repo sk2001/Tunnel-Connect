@@ -1,6 +1,7 @@
 //! La fenêtre : tunnels actifs, profils et connexion par code.
 
 mod dashboard;
+mod options;
 mod profiles;
 pub mod theme;
 
@@ -14,7 +15,7 @@ use tunnel_connect::{
     parse_code,
 };
 
-use crate::desktop::Window;
+use crate::{desktop::Window, update};
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Tab {
@@ -22,6 +23,7 @@ enum Tab {
     Join,
     Tunnels,
     Profiles,
+    Options,
 }
 
 pub struct App {
@@ -42,6 +44,9 @@ pub struct App {
     closing: bool,
     /// Fermeture confirmée.
     quitting: bool,
+    updates: update::Found,
+    /// Images restant à dessiner avant de cacher la fenêtre au démarrage.
+    hide_after: Option<u8>,
 }
 
 impl App {
@@ -50,6 +55,8 @@ impl App {
         mut manager: Manager,
         window: Window,
         icon: &egui::IconData,
+        updates: update::Found,
+        minimized: bool,
     ) -> Self {
         let machine_name = manager.store().machine_name();
         let lang = Lang::load();
@@ -73,6 +80,9 @@ impl App {
             tray,
             closing: false,
             quitting: false,
+            updates,
+            // eframe montre la fenêtre après la première image.
+            hide_after: minimized.then_some(1),
         }
     }
 
@@ -140,15 +150,15 @@ impl App {
     }
 }
 
-/// Ouvre le dossier qui contient le journal.
-fn open_log(manager: &Manager) -> std::io::Result<()> {
+/// Ouvre un dossier ou une adresse avec le programme du bureau.
+fn open(target: impl AsRef<std::ffi::OsStr>) -> std::io::Result<()> {
     let opener = if cfg!(windows) {
         "explorer"
     } else {
         "xdg-open"
     };
     std::process::Command::new(opener)
-        .arg(manager.store().root())
+        .arg(target)
         .spawn()
         .map(drop)
 }
@@ -179,6 +189,7 @@ fn tabs(
             &format!("📡  {} ({count})", t.active),
         );
         theme::tab(ui, tab, Tab::Profiles, &format!("📋  {}", t.profiles));
+        theme::tab(ui, tab, Tab::Options, &format!("⚙  {}", t.options));
         if *tab == Tab::Profiles {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(t.new_profile).clicked() {
@@ -228,6 +239,22 @@ fn join_card(
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.confirm_close(ui);
+        match self.hide_after {
+            Some(0) => {
+                self.hide_after = None;
+                self.hide();
+            }
+            Some(frames) => {
+                self.hide_after = Some(frames - 1);
+                ui.request_repaint();
+            }
+            None => {}
+        }
+        let update = self
+            .updates
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
         let can_hide = self.can_hide();
         let mut hide = false;
         let Some(manager) = &mut self.manager else {
@@ -242,7 +269,7 @@ impl eframe::App for App {
                     let t = self.lang.texts();
                     let changed = theme::header(ui, &mut self.lang, |ui| {
                         if ui.button(t.log).on_hover_text(LOG_FILE).clicked()
-                            && let Err(error) = open_log(manager)
+                            && let Err(error) = open(manager.store().root())
                         {
                             self.notice = Some(Failure::from(&anyhow::Error::from(error)));
                         }
@@ -261,6 +288,17 @@ impl eframe::App for App {
                             theme::notice(ui, &notice.text(self.lang));
                             ui.add_space(12.0);
                         }
+                        if let Some(version) = &update {
+                            ui.horizontal(|ui| {
+                                ui.label(format!("⬆  {} : v{version}", t.update_available));
+                                if ui.button(t.download).clicked()
+                                    && let Err(error) = open(update::DOWNLOAD)
+                                {
+                                    self.notice = Some(Failure::from(&anyhow::Error::from(error)));
+                                }
+                            });
+                            ui.add_space(8.0);
+                        }
                         let before = numbers(manager);
                         let count = before.len();
                         tabs(ui, self.lang, &mut self.tab, count, &mut self.profiles);
@@ -270,6 +308,9 @@ impl eframe::App for App {
                             Tab::Tunnels => self.dashboard.show(ui, self.lang, manager),
                             Tab::Profiles => {
                                 self.profiles.show(ui, self.lang, manager, &mut self.notice);
+                            }
+                            Tab::Options => {
+                                options::show(ui, self.lang, manager, &mut self.notice);
                             }
                             Tab::Join => join_card(
                                 ui,

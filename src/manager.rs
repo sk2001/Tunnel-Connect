@@ -10,7 +10,7 @@ use crate::{
     guest::{self, SharedEndpoint},
     host,
     profile::Store,
-    tunnel::{Board, Command, Network, Role, Snapshot},
+    tunnel::{Arrivals, Board, Command, Network, Role, Snapshot},
 };
 
 struct Tunnel {
@@ -28,6 +28,7 @@ pub struct Manager {
     network: Network,
     changed: Arc<dyn Fn() + Send + Sync>,
     endpoint: SharedEndpoint,
+    arrived: Arrivals,
     tunnels: Vec<Tunnel>,
     next: u64,
 }
@@ -46,9 +47,16 @@ impl Manager {
             network,
             changed,
             endpoint: SharedEndpoint::default(),
+            arrived: Arc::new(|_, _| {}),
             tunnels: Vec::new(),
             next: 0,
         }
+    }
+
+    /// `arrived` est appelé quand une machine se connecte à un tunnel hébergé
+    /// lancé ensuite.
+    pub fn on_arrival(&mut self, arrived: Arrivals) {
+        self.arrived = arrived;
     }
 
     pub fn store(&self) -> &Store {
@@ -68,7 +76,12 @@ impl Manager {
         let name = self.store.load(profile)?.name;
         let mut snapshot = Snapshot::new(Role::Host, name);
         snapshot.profile = Some(profile.to_owned());
-        let board = Board::new(snapshot, self.changed.clone(), self.store.clone());
+        let board = Board::new(
+            snapshot,
+            self.changed.clone(),
+            self.store.clone(),
+            self.arrived.clone(),
+        );
         let (commands, received) = mpsc::unbounded_channel();
         self.store.log(&format!("[{}] hosting", board.read().title));
         let task = self.runtime.spawn(host::run(
@@ -105,7 +118,12 @@ impl Manager {
         let mut snapshot = Snapshot::new(Role::Guest, name);
         snapshot.code = Some(code.to_string());
         snapshot.profile = profile.clone();
-        let board = Board::new(snapshot, self.changed.clone(), self.store.clone());
+        let board = Board::new(
+            snapshot,
+            self.changed.clone(),
+            self.store.clone(),
+            self.arrived.clone(),
+        );
         let (commands, received) = mpsc::unbounded_channel();
         self.store.log(&format!("[{}] joining", board.read().title));
         let task = self.runtime.spawn(guest::run(

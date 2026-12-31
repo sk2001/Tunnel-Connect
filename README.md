@@ -5,6 +5,8 @@ friends join with a code, and their programs connect to a local address as if th
 were on their own PC. The traffic goes through an encrypted peer-to-peer connection
 ([iroh](https://github.com/n0-computer/iroh)).
 
+![The window of a host with one friend connected](docs/screenshot.png)
+
 ## Download
 
 The [releases](https://github.com/sk2001/Tunnel-Connect/releases) contain one archive for
@@ -83,6 +85,23 @@ Tunnel-Connect runs: closing the window with an active tunnel asks you to confir
 Windows, "—" at the top hides the window in the notification area; click the icon to bring
 it back. There is no such button on Linux.
 
+## Options
+
+The "Options" tab holds these settings, kept in `settings.yaml` in the settings folder.
+
+- **Notify me when a machine connects** (Windows): a notification appears when a machine
+  joins a hosted tunnel and the window is not in front.
+- **Start with Windows** (Windows): Tunnel-Connect starts hidden in the notification area
+  when you sign in, and hosts the profiles marked to start. If the network is not ready, it
+  tries again. If you move the program, tick the box again.
+- **Check GitHub for a new version** (on by default): at startup, the window asks GitHub for
+  the latest release and shows a "Download" button if there is one. GitHub sees your IP
+  address, as for any visit. Nothing is downloaded or installed. The console version does
+  not check.
+
+For its notifications, Tunnel-Connect writes its name and icon in the Windows registry,
+under `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\TunnelConnect.App`.
+
 ## Log
 
 The "Log" button opens the settings folder, where `tunnel-connect.log` records the tunnels,
@@ -109,8 +128,20 @@ The PC name is chosen by the guest: only the identifier tells machines apart.
 
 ## Console
 
-`tunnel-connect-cli` hosts and joins without a window. Kick, ban and code changes are only
-in the window. `--version` prints the version.
+`tunnel-connect-cli` hosts and joins without a window. `--version` prints the version.
+
+While it hosts, type a command and press Enter:
+
+| Command | Effect |
+|---|---|
+| `machines` | List the machines and the banned ones |
+| `kick <machine>` | Close its connection |
+| `ban <machine>` | Close it and refuse the next ones |
+| `ban <machine> new-code` | Same, and change the code |
+| `unban <machine>` | Lift the ban |
+
+`<machine>` is the PC name, or the start (4 characters or more) of the identifier shown in
+parentheses. Changing the code alone, or the code of a joined tunnel, is only in the window.
 
 ```powershell
 .\target\release\tunnel-connect-cli.exe list
