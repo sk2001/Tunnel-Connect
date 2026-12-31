@@ -1,5 +1,8 @@
 /* Tunnel-Connect as a native library.
  *
+ * Documentation: README.md of the library archive (docs/library.md in the
+ * repository).
+ *
  * - All text is UTF-8, zero terminated.
  * - Every `char *` returned by the library must be released with tc_free_string,
  *   never with free() or delete.
